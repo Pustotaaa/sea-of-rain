@@ -2,6 +2,8 @@
 
 Браузерная песочница на TypeScript, Vite и Three.js. Физика — Rapier WASM, звук — Howler.js, сохранения — IndexedDB через idb, генерация — simplex-noise в Web Worker. Добыча → верстак → крафт → постройка → плавание → волны.
 
+После публикации на GitHub Pages игра будет доступна по адресу [https://pustotaaa.github.io/sea-of-rain/](https://pustotaaa.github.io/sea-of-rain/).
+
 ## Запуск
 
 Нужен Node.js 22.12+ и npm.
