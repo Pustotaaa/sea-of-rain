@@ -1,0 +1,32 @@
+import { createNoise2D } from 'simplex-noise';
+import { hashCell, type Resource } from './core.ts';
+import { greedyMesh, type MeshBuffers } from './greedy-mesh.ts';
+
+function randomSeed(seed: number) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export type IslandNodeData = { id: string; kind: Resource; amount: number; hp: number; x: number; y: number; z: number; seed: number };
+export type IslandData = { key: string; cx: number; cz: number; center: [number, number, number]; radius: number; biome: string; heights: [string, number][]; chunks: { key: string; mesh: MeshBuffers }[]; nodes: IslandNodeData[]; shrubs: { x: number; y: number; z: number; color: number }[]; ruin?: [number, number, number]; voxelCount: number; };
+export function generateIsland(cx: number, cz: number, worldSeed = 724): IslandData {
+  const key = `${cx},${cz}`, seed = hashCell(cx, cz, worldSeed), random = randomSeed(seed), noise = createNoise2D(randomSeed(worldSeed)), home = cx === 0 && cz === 0;
+  const center: [number, number, number] = home ? [22, 0, -27] : [cx * 64 + (random() - .5) * 22, 0, cz * 64 + (random() - .5) * 22];
+  const radius = home ? 9 : 7 + random() * 4, biome = random() > .7 ? 'Каменные рифы' : 'Пальмовый берег';
+  const grid = new Uint8Array(32 * 8 * 32), heights: [string, number][] = [], cells: { x: number; z: number; h: number }[] = []; let voxelCount = 0;
+  const index = (x: number, y: number, z: number) => x + 16 + (z + 16) * 32 + y * 1024;
+  for (let x = -15; x <= 15; x++) for (let z = -15; z <= 15; z++) {
+    const a = Math.atan2(z, x), edge = radius + Math.sin(a * 3 + seed % 40) * .85 + Math.cos(a * 5) * .65 + noise((center[0] + x) * .12, (center[2] + z) * .12) * .7;
+    const distance = Math.hypot(x, z); if (distance > edge) continue;
+    const height = Math.max(0, Math.min(5, Math.floor((1 - distance / edge) * 3.6 + noise((center[0] + x) * .18, (center[2] + z) * .18) * .65)));
+    for (let y = 0; y <= height + 1; y++) { grid[index(x, y, z)] = y === height + 1 ? (height === 0 || distance > edge - 1.5 ? 1 : 2) : y === 0 ? 4 : 3; voxelCount++; }
+    const h = height * .65 + .405; heights.push([`${x},${z}`, h]); cells.push({ x, z, h });
+  }
+  const sample = (x: number, y: number, z: number) => x < -16 || x > 15 || y < 0 || y > 7 || z < -16 || z > 15 ? 0 : grid[index(x, y, z)];
+  const chunks: IslandData['chunks'] = [];
+  for (const x of [-16, 0]) for (const z of [-16, 0]) { const mesh = greedyMesh(sample, [x, 0, z], [16, 8, 16]); if (mesh.indices.length) chunks.push({ key: `${key}/${x}/${z}`, mesh }); }
+  const inland = cells.filter(c => c.h >= 1.05), used = new Set<string>();
+  const choose = () => { for (let tries = 0; tries < 100; tries++) { const c = inland[Math.floor(random() * inland.length)]; if (c && !used.has(`${c.x},${c.z}`)) { used.add(`${c.x},${c.z}`); return c; } } return inland[0]; };
+  const nodes: IslandNodeData[] = []; let nodeId = 0;
+  for (const [kind, count, amount] of [['log', biome === 'Каменные рифы' ? 4 : 7, 28], ['stone', 4, 30], ['ore', 4, 24], ['crystal', 2, 8]] as [Resource, number, number][]) for (let i = 0; i < count; i++) { const c = choose(); if (c) nodes.push({ id: `${key}/${nodeId++}`, kind, amount, hp: kind === 'log' ? 3 : kind === 'crystal' ? 4 : 5, x: c.x, y: c.h, z: c.z, seed: hashCell(i, nodeId, seed) }); }
+  const shrubs: IslandData['shrubs'] = []; for (let i = 0; i < 55; i++) { const c = cells[Math.floor(random() * cells.length)]; if (c?.h >= .8) shrubs.push({ x: c.x + (random() - .5) * .6, y: c.h + .14, z: c.z + (random() - .5) * .6, color: [0x664f87, 0x796299, 0x614f79][i % 3] }); }
+  const c = home || random() > .7 ? choose() : undefined;
+  return { key, cx, cz, center, radius, biome, heights, chunks, nodes, shrubs, ruin: c ? [c.x, c.h, c.z] : undefined, voxelCount };
+}
+export function islandTransfers(data: IslandData) { return data.chunks.flatMap(c => Object.values(c.mesh).map(array => array.buffer)) as ArrayBuffer[]; }

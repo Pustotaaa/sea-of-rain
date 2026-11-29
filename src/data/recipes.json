@@ -1,0 +1,120 @@
+{
+  "blocks": {
+    "wood": {
+      "plank": 3
+    },
+    "stone": {
+      "stone": 4
+    },
+    "armor": {
+      "metal": 4
+    },
+    "turret": {
+      "plank": 5,
+      "metal": 4
+    },
+    "ballista": {
+      "plank": 8,
+      "metal": 3
+    },
+    "tesla": {
+      "metal": 8,
+      "crystal": 3
+    },
+    "flame": {
+      "plank": 4,
+      "metal": 5,
+      "crystal": 1
+    },
+    "catapult": {
+      "plank": 12,
+      "stone": 6,
+      "metal": 3
+    },
+    "amplifier": {
+      "plank": 3,
+      "metal": 3,
+      "crystal": 1
+    },
+    "repair": {
+      "plank": 6,
+      "metal": 3,
+      "crystal": 1
+    },
+    "furnace": {
+      "stone": 8,
+      "metal": 2
+    },
+    "float": {
+      "plank": 5
+    },
+    "sail": {
+      "plank": 10,
+      "crystal": 1
+    },
+    "propeller": {
+      "metal": 8,
+      "plank": 4
+    },
+    "helm": {
+      "plank": 6,
+      "metal": 2
+    },
+    "workbench": {
+      "plank": 8,
+      "stone": 2
+    },
+    "cargo": {
+      "plank": 7,
+      "metal": 1
+    },
+    "stairs": { "plank": 3 },
+    "torch": {
+      "log": 1,
+      "metal": 1
+    }
+  },
+  "conversions": [
+    {
+      "id": "planks",
+      "station": "workbench",
+      "label": "Доски",
+      "description": "Распилить древесину.",
+      "input": {
+        "log": 1
+      },
+      "output": {
+        "resource": "plank",
+        "amount": 4
+      }
+    },
+    {
+      "id": "metal",
+      "station": "furnace",
+      "label": "Металл",
+      "description": "Переплавить руду с древесиной.",
+      "input": {
+        "ore": 2,
+        "log": 1
+      },
+      "output": {
+        "resource": "metal",
+        "amount": 1
+      }
+    },
+    {
+      "id": "metal-batch",
+      "station": "furnace",
+      "label": "Металл",
+      "description": "Переплавить большую партию руды.",
+      "input": {
+        "ore": 20,
+        "log": 10
+      },
+      "output": {
+        "resource": "metal",
+        "amount": 10
+      }
+    }
+  ]
+}

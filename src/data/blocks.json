@@ -1,0 +1,182 @@
+{
+  "wood": {
+    "label": "Деревянный корпус",
+    "description": "Лёгкая основа корабля. Размеры 1×1, 2×2 и 4×4.",
+    "color": 10189132,
+    "weight": 1,
+    "hp": 110,
+    "scalable": true,
+    "atlasTile": 0
+  },
+  "stone": {
+    "label": "Каменный корпус",
+    "description": "Прочный, но тяжёлый. Следи за ватерлинией.",
+    "color": 9275540,
+    "weight": 3,
+    "hp": 230,
+    "scalable": true,
+    "atlasTile": 1
+  },
+  "armor": {
+    "label": "Броневой блок",
+    "description": "Защищает башни и оборудование. Может перекрыть огонь.",
+    "color": 7041155,
+    "weight": 4,
+    "hp": 350,
+    "scalable": true,
+    "atlasTile": 2
+  },
+  "turret": {
+    "label": "Турель",
+    "description": "Разворачивается к цели и стреляет очередями. Размер увеличивает урон и вес.",
+    "color": 11642306,
+    "weight": 3,
+    "hp": 150,
+    "weapon": true,
+    "range": 26,
+    "damage": 18,
+    "rate": 0.65,
+    "scalable": true,
+    "atlasTile": 6
+  },
+  "ballista": {
+    "label": "Баллиста",
+    "description": "Медленный дальний выстрел против крупных скелетов.",
+    "color": 12098919,
+    "weight": 4,
+    "hp": 170,
+    "weapon": true,
+    "range": 38,
+    "damage": 65,
+    "rate": 2.2,
+    "scalable": true,
+    "atlasTile": 6
+  },
+  "tesla": {
+    "label": "Тесла",
+    "description": "Цепная молния поражает до четырёх врагов.",
+    "color": 10201308,
+    "weight": 4,
+    "hp": 140,
+    "weapon": true,
+    "range": 21,
+    "damage": 26,
+    "rate": 1.5,
+    "scalable": true,
+    "atlasTile": 6
+  },
+  "flame": {
+    "label": "Огнемёт",
+    "description": "Короткая дистанция. Враги продолжают гореть после попадания.",
+    "color": 14064227,
+    "weight": 3,
+    "hp": 150,
+    "weapon": true,
+    "range": 14,
+    "damage": 12,
+    "rate": 0.3,
+    "scalable": true,
+    "atlasTile": 6
+  },
+  "catapult": {
+    "label": "Катапульта",
+    "description": "Навесной выстрел с уроном по площади.",
+    "color": 10849368,
+    "weight": 7,
+    "hp": 250,
+    "weapon": true,
+    "range": 34,
+    "damage": 70,
+    "rate": 3.2,
+    "scalable": true,
+    "atlasTile": 6
+  },
+  "amplifier": {
+    "label": "Усилитель",
+    "description": "Ускоряет соседние башни на 25%. Максимум два бонуса.",
+    "color": 10590126,
+    "weight": 2,
+    "hp": 120,
+    "atlasTile": 6
+  },
+  "repair": {
+    "label": "Ремонтный модуль",
+    "description": "Ремонтирует соседние блоки и корпус, расходуя доски из трюма.",
+    "color": 11048641,
+    "weight": 2,
+    "hp": 130,
+    "atlasTile": 6
+  },
+  "furnace": {
+    "label": "Печь",
+    "description": "Плавит руду в металл. Соседние башни получают огненные снаряды.",
+    "color": 12353620,
+    "weight": 4,
+    "hp": 180,
+    "atlasTile": 6
+  },
+  "float": {
+    "label": "Поплавок",
+    "description": "Добавляет 18 единиц плавучести. Лёгкая конструкция для бортов.",
+    "color": 12626556,
+    "weight": 0.5,
+    "hp": 100,
+    "atlasTile": 6
+  },
+  "sail": {
+    "label": "Парус",
+    "description": "Даёт тягу без топлива. Несколько парусов увеличивают скорость.",
+    "color": 14210993,
+    "weight": 4,
+    "hp": 160,
+    "atlasTile": 6
+  },
+  "propeller": {
+    "label": "Винт",
+    "description": "Мощная тяга и быстрый задний ход. Работает без топлива в прототипе.",
+    "color": 8945048,
+    "weight": 6,
+    "hp": 200,
+    "atlasTile": 6
+  },
+  "helm": {
+    "label": "Штурвал",
+    "description": "Подлети и взаимодействуй, чтобы взять управление кораблём.",
+    "color": 11901538,
+    "weight": 2,
+    "hp": 150,
+    "atlasTile": 6
+  },
+  "workbench": {
+    "label": "Верстак",
+    "description": "Здесь ресурсы превращаются в готовые блоки.",
+    "color": 10388824,
+    "weight": 3,
+    "hp": 160,
+    "atlasTile": 6
+  },
+  "cargo": {
+    "label": "Трюм",
+    "description": "Собирает добычу в радиусе 28 м. Каждый трюм вмещает 400 ресурсов.",
+    "color": 9205329,
+    "weight": 2,
+    "hp": 180,
+    "atlasTile": 6
+  },
+  "torch": {
+    "label": "Палубный факел",
+    "description": "Тёплый свет в радиусе 10 м. Зажигается при установке.",
+    "color": 16292456,
+    "weight": 0.6,
+    "hp": 65,
+    "atlasTile": 6
+  },
+  "stairs": {
+    "label": "Трап",
+    "description": "Наклонный проход на один уровень. Высокий край смотрит по стрелке.",
+    "color": 10389079,
+    "weight": 0.8,
+    "hp": 85,
+    "atlasTile": 0
+  }
+}

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171e38"><meta name="description" content="Архипелаг — морская песочница. Добывай ресурсы, создавай блоки и собирай собственный корабль в открытом мире."><title>Архипелаг — открытое море</title></head><body>
+<svg class="world-filters" width="0" height="0" aria-hidden="true" focusable="false"><defs><filter id="worldGamma" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feComponentTransfer id="gammaChannels"><feFuncR type="gamma" amplitude="1" exponent="1" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="1" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="1" offset="0"/></feComponentTransfer></filter>
+<filter id="itemPalette" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+  <feColorMatrix in="SourceGraphic" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -9 9 0 0 -.05" result="coolMask"/>
+  <feColorMatrix in="SourceGraphic" values=".25 .3 .45 0 0  .21 .5 .22 0 0  .11 .53 .47 0 0  0 0 0 1 0" result="violet"/>
+  <feComposite in="violet" in2="coolMask" operator="in" result="tinted"/>
+  <feComposite in="SourceGraphic" in2="coolMask" operator="out" result="warm"/>
+  <feComposite in="tinted" in2="warm" operator="arithmetic" k2="1" k3="1"/>
+</filter></defs></svg>
+<canvas id="world" aria-label="Открытый мир Архипелага" tabindex="0"></canvas><div class="vignette" aria-hidden="true"></div>
+<main id="hud" aria-label="Игровой интерфейс">
+<div id="crosshair" aria-hidden="true"><span></span><span></span><i></i></div>
+<div class="health" aria-label="Здоровье корабля"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v14M12 4L5 14h7M15 8l5 6h-5M2 18h20l-4 4H6z"/></svg><div class="health-meter"><div id="healthFill"></div></div><span id="healthValue">100%</span></div>
+<div class="time"><div class="sun-dial"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M22 24A10 10 0 0 1 12 7a10.3 10.3 0 1 0 10 17Z"/><path d="M22 8v6m-3-3h6"/></svg></div><div><span>Ночь</span><b id="sessionTimer">00:00</b></div></div>
+<button id="settingsOpen" type="button" class="settings-trigger" aria-label="Настройки" aria-haspopup="dialog" aria-controls="settingsPanel" title="Настройки"><svg viewBox="0 0 24 26" aria-hidden="true"><path d="M10 2h4l.6 2.7 1.4.6 2.4-1.5 2.8 2.8-1.5 2.4.6 1.4 2.7.6v4l-2.7.6-.6 1.4 1.5 2.4-2.8 2.8-2.4-1.5-1.4.6-.6 2.7h-4l-.6-2.7-1.4-.6-2.4 1.5-2.8-2.8 1.5-2.4-.6-1.4L1 15v-4l2.7-.6.6-1.4L2.8 6.6l2.8-2.8L8 5.3l1.4-.6z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+<div id="interaction" class="interaction hidden"><div class="interaction-heading"><span id="interactIcon"></span><span id="interactName"></span></div><small id="interactAction"></small><div id="nodeMeter" class="node-meter hidden"><div></div></div></div>
+<div id="heldInfo" class="held-info hidden"><b id="heldName"></b><span id="heldStats"></span><small id="placementStatus"></small></div>
+<div id="hotbar" class="hotbar" aria-label="Панель быстрого доступа"></div><div id="notification" class="notification" role="status"></div><div id="paused" class="pause-label hidden">Пауза</div>
+</main>
+<dialog id="startMenu" class="start-menu" aria-labelledby="startMenuTitle">
+  <div class="naval-crest" aria-hidden="true">⚓︎</div>
+  <h1 id="startMenuTitle">Архипелаг</h1>
+  <div id="startMenuActions" class="start-menu-actions">
+    <button id="startGame" type="button" class="start-game" autofocus disabled>Старт игры</button>
+    <button id="closeGame" type="button" class="secondary">Закрыть</button>
+    <p id="startMenuStatus" role="status">Подготовка моря…</p>
+  </div>
+  <div id="closedMenuActions" class="start-menu-actions" hidden>
+    <p role="status">Игра закрыта</p>
+    <button id="reopenMenu" type="button" class="secondary">Открыть меню</button>
+  </div>
+</dialog>
+<section id="blueprint" class="blueprint" aria-label="Чертёж корабля" hidden>
+  <header class="blueprint-heading">
+    <div><h1>Чертёж</h1><p id="blueprintCount"></p></div>
+    <button type="button" data-blueprint="close">На воду <kbd>B</kbd></button>
+  </header>
+  <div class="blueprint-tools" aria-label="Инструменты чертежа">
+    <label for="blueprintBlock">Блок</label><select id="blueprintBlock"></select>
+    <button type="button" data-blueprint="size">Tab · 1×1</button>
+    <button type="button" data-blueprint="rotate">Повернуть блок <kbd>R</kbd></button>
+    <button type="button" data-blueprint="mirror" title="Отразить левый борт на правый">Отразить <kbd>M</kbd></button>
+    <button type="button" data-blueprint="copy">Копировать <kbd>C</kbd></button>
+    <button type="button" data-blueprint="paste">Вставить <kbd>V</kbd></button>
+    <button type="button" data-blueprint="undo" title="Ctrl+Z" aria-label="Отменить">↶</button>
+    <button type="button" data-blueprint="redo" title="Ctrl+Y" aria-label="Вернуть">↷</button>
+  </div>
+  <footer class="blueprint-footer">
+    <div class="blueprint-views" aria-label="Виды корабля">
+      <button type="button" data-blueprint="top"><kbd>1</kbd> Сверху</button>
+      <button type="button" data-blueprint="side"><kbd>2</kbd> Сбоку</button>
+      <button type="button" data-blueprint="bow"><kbd>3</kbd> Спереди</button>
+      <button type="button" data-blueprint="3d"><kbd>4</kbd> Свободный</button>
+    </div>
+    <div class="blueprint-slice"><button type="button" data-blueprint="slice-down" aria-label="Опустить срез">−</button><span id="blueprintSlice">Все слои</span><button type="button" data-blueprint="slice-up" aria-label="Поднять срез">+</button></div>
+    <p id="blueprintStatus" aria-live="polite"></p>
+    <p class="blueprint-camera-help">ПКМ · обзор　 Колесо · масштаб　 Shift+колесо · срез　 Q / E · поворот корабля</p>
+  </footer>
+</section>
+<dialog id="settingsPanel" class="settings-panel" aria-labelledby="settingsTitle">
+  <header class="settings-heading">
+    <h1 id="settingsTitle">Настройки</h1>
+    <button id="settingsClose" type="button" class="close-button" aria-label="Закрыть настройки" autofocus>×</button>
+  </header>
+  <div class="settings-row gamma-row">
+    <label for="gammaInput">Гамма</label><output id="gammaValue" for="gammaInput">1,00</output>
+    <input id="gammaInput" type="range" min="0.60" max="2.20" step="0.05" value="1.00">
+    <button id="gammaReset" type="button" class="secondary">Сбросить</button>
+  </div>
+  <div class="settings-row">
+    <label for="graphicsQuality">Качество графики</label>
+    <button id="graphicsQuality" type="button" class="secondary graphics-quality" aria-label="Высокое качество графики" aria-pressed="false" title="Качество графики · V">Обычное</button>
+  </div>
+  <div class="settings-row">
+    <label for="retroGraphics">Ретро PS1</label>
+    <button id="retroGraphics" type="button" class="secondary graphics-quality" aria-label="Ретро PS1" aria-pressed="false">Выкл.</button>
+  </div>
+  <div class="settings-row settings-actions">
+    <button id="settingsSave" type="button" class="secondary">Сохранить мир</button>
+    <button id="returnToMenu" type="button" class="secondary">В главное меню</button>
+    <output id="settingsSaveStatus" aria-live="polite"></output>
+  </div>
+</dialog>
+<dialog id="inventoryPanel" class="inventory-panel" aria-labelledby="inventoryTitle">
+  <header class="inventory-heading">
+    <h1 id="inventoryTitle">Инвентарь</h1>
+    <button id="inventoryClose" class="close-button" aria-label="Закрыть инвентарь" autofocus>×</button>
+  </header>
+  <div id="inventoryGrid" class="inventory-grid" aria-label="Предметы и ресурсы"></div>
+  <footer class="inventory-footer"><span>Щелчок по блоку — в руку</span><span id="inventoryPages" class="hidden"><button id="inventoryPrev" class="secondary" aria-label="Предыдущая страница">‹</button> <span id="inventoryPage"></span> <button id="inventoryNext" class="secondary" aria-label="Следующая страница">›</button></span><span><kbd>Tab</kbd> Закрыть</span></footer>
+</dialog>
+<dialog id="station" class="station" aria-labelledby="stationTitle">
+  <header class="station-heading">
+    <span class="naval-crest" aria-hidden="true">⚓︎</span>
+    <div><h1 id="stationTitle">Верстак</h1><p id="stationTag">Судостроение · Крафт · Сборка</p></div>
+    <span class="station-rail" aria-hidden="true"></span>
+    <button id="stationClose" class="close-button" aria-label="Закрыть" autofocus>×</button>
+  </header>
+  <div class="station-content">
+    <aside class="station-sidebar" aria-label="Категории и ресурсы">
+      <nav id="recipeTabs" class="recipe-tabs" aria-label="Категории рецептов"></nav>
+      <div class="station-storage">
+        <section class="storage-panel" aria-labelledby="cargoTitle">
+          <h2 id="cargoTitle">Ресурсы в трюме</h2>
+          <div id="resourceList" class="resource-list"></div>
+          <div class="capacity"><span id="cargoCapacity"></span><progress id="cargoMeter" aria-label="Заполнение трюма"></progress></div>
+        </section>
+        <section class="storage-panel" aria-labelledby="backpackTitle">
+          <h2 id="backpackTitle">Рюкзак</h2>
+          <div id="backpackList" class="resource-list"></div>
+          <div class="capacity"><span id="backpackCapacity"></span><progress id="backpackMeter" max="30" aria-label="Заполнение рюкзака"></progress></div>
+          <button id="transferBtn" class="secondary">Переложить в трюм</button>
+        </section>
+      </div>
+    </aside>
+    <div class="station-main">
+      <div class="catalog-heading">
+        <h2 id="catalogTitle">Рецепты</h2>
+        <label id="recipeSearchField" class="recipe-search">
+          <span class="search-glass" aria-hidden="true"></span>
+          <input id="recipeSearch" type="search" placeholder="Поиск рецепта…" aria-label="Поиск рецепта">
+        </label>
+      </div>
+      <div id="recipeList" class="recipe-list" aria-label="Рецепты"></div>
+      <div id="inventoryList" class="inventory-list hidden"></div>
+    </div>
+    <section id="recipeDetail" class="recipe-detail" aria-label="Выбранный рецепт">
+      <div id="recipeDetails"></div>
+      <div id="sizeControls" class="size-controls" role="group" aria-label="Размер основания">
+        <span>Размер основания</span>
+        <div><button type="button" data-size="1">1×1</button><button type="button" data-size="2">2×2</button><button type="button" data-size="4">4×4</button></div>
+      </div>
+      <div id="recipeIngredients"></div>
+      <div id="recipeActions" class="recipe-actions">
+        <button id="craftRecipe" type="button" class="craft-btn">Создать</button>
+        <button id="takeRecipe" type="button" class="secondary">В руку</button>
+      </div>
+    </section>
+  </div>
+  <footer class="station-footer">
+    <p id="stationNote"></p>
+    <span id="stationFeedback" role="status"></span>
+    <button id="stationInventory" type="button" class="secondary">Инвентарь</button>
+    <button id="saveBtn" class="secondary">Сохранить мир</button>
+  </footer>
+</dialog>
+<section id="lost" class="lost hidden"><div class="eyebrow">МОРЕ ПОМНИТ КАЖДОГО</div><h1>«Странник» ушёл на дно.</h1><p id="lostStats"></p><button id="restartBtn">Новый корабль</button></section>
+<div id="loading"><svg viewBox="0 0 40 40"><path d="M20 4v25M20 7L8 25h12M23 13l9 12h-9M6 29h29l-5 6H11z"/></svg><span>АРХИПЕЛАГ</span><small>Море без границ.</small></div><script type="module" src="/src/main.ts"></script></body></html>

@@ -1,0 +1,67 @@
+import { test } from 'vitest';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { starterBlocks, emptyResources, addResource, transferResources, pay, craftCost, placementError, adjacent, shipStats, horizontalLocalToWorld, hashCell, SPECS, type Block } from '../src/core.ts';
+import { OceanWorld } from '../src/world.ts';
+import { Combat } from '../src/combat.ts';
+
+test('the standard ship has 52 blocks including two deck torches and all world stations', () => {
+  const blocks = starterBlocks(); assert.equal(blocks.length, 52);
+  for (const type of ['helm', 'workbench', 'furnace', 'cargo', 'sail']) assert.ok(blocks.some(b => b.type === type));
+  assert.equal(blocks.filter(b => b.type === 'torch').length, 2);
+  assert.equal(new Set(blocks.map(b => `${b.x},${b.y},${b.z}`)).size, 52);
+});
+test('large construction respects footprint, adjacency and grid limits', () => {
+  const blocks = starterBlocks();
+  assert.equal(placementError(blocks, { x: -1, y: 0, z: -6, size: 2 }), '');
+  assert.equal(placementError(blocks, { x: -2, y: 0, z: -8, size: 4 }), '');
+  assert.match(placementError(blocks, { x: 3, y: 0, z: -4, size: 4 }), /пределами/);
+  assert.match(placementError(blocks, { x: 0, y: 0, z: 0, size: 2 }), /есть блок/);
+  assert.match(placementError(blocks, { x: 3, y: 4, z: 4, size: 1 }), /связь/);
+  assert.ok(!adjacent({ x: 0, y: 0, z: 0, size: 1 }, { x: 1, y: 0, z: 1, size: 1 }), 'diagonals do not grant support');
+  assert.ok(adjacent({ x: 0, y: 0, z: 0, size: 4 }, { x: 4, y: 0, z: 2, size: 1 }), 'large blocks connect along all faces');
+});
+test('crafting is atomic and scales costs with block footprint', () => {
+  const resources = { ...emptyResources(), plank: 9, metal: 2 };
+  const before = { ...resources }; assert.equal(pay(resources, craftCost('turret', 1)), false); assert.deepEqual(resources, before);
+  resources.metal = 4; assert.equal(pay(resources, craftCost('turret', 1)), true); assert.equal(resources.plank, 4); assert.equal(resources.metal, 0);
+  assert.equal(craftCost('wood', 4).plank, SPECS.wood.cost.plank! * 16);
+});
+test('full cargo and backpack never destroy unaccepted resources', () => {
+  const bag = { ...emptyResources(), stone: 29 }, cargo = { ...emptyResources(), log: 399 };
+  assert.equal(addResource(bag, 'ore', 7, 30), 1); assert.equal(bag.ore, 1);
+  assert.equal(addResource(bag, 'ore', 7, 30), 0);
+  assert.equal(transferResources(bag, cargo, 400), 1);
+  assert.equal(Object.values(bag).reduce((a, b) => a + b, 0), 29);
+  assert.equal(Object.values(cargo).reduce((a, b) => a + b, 0), 400);
+});
+test('propulsion, weight, buoyancy and rotated movement affect the same ship', () => {
+  const initial = starterBlocks(), base = shipStats(initial);
+  const prop: Block = { id: 100, x: 0, y: 1, z: 4, size: 1, type: 'propeller', hp: 200, cooldown: 0, dir: 0 };
+  assert.ok(shipStats([...initial, prop]).topSpeed > base.topSpeed);
+  const armor: Block = { ...prop, type: 'armor', size: 4 };
+  assert.ok(shipStats([...initial, armor]).draft > base.draft);
+  assert.ok(shipStats(initial.filter(b => b.type !== 'sail')).topSpeed === 0);
+  assert.ok(shipStats([...initial, { ...prop, type: 'float' }]).buoyancy > base.buoyancy);
+  const world = horizontalLocalToWorld(0, -5, Math.PI / 2, 100, 200); assert.ok(Math.abs(world.x - 95) < .001); assert.ok(Math.abs(world.z - 200) < .001);
+});
+test('island streaming retains exhausted veins and deterministic terrain after unloading', async () => {
+  const scene = new THREE.Scene(), world = new OceanWorld(scene, 724), ship = new THREE.Vector3(), soul = new THREE.Vector3();
+  await world.ready; for (let i = 0; i < 12; i++) { world.stream(ship, soul); await world.whenIdle(); }
+  assert.equal(world.islands.size, 9);
+  const home = world.islands.get('0,0')!, initialHeights = [...home.heights], node = home.nodes[0], id = node.id;
+  node.amount = 0; world.record(node); assert.equal(node.group.visible, false);
+  ship.set(512, 0, 512); soul.copy(ship); for (let i = 0; i < 12; i++) { world.stream(ship, soul); await world.whenIdle(); }
+  assert.equal(world.islands.has('0,0'), false);
+  ship.set(0, 0, 0); soul.copy(ship); for (let i = 0; i < 12; i++) { world.stream(ship, soul); await world.whenIdle(); }
+  const returned = world.islands.get('0,0')!; assert.deepEqual([...returned.heights], initialHeights);
+  assert.equal(returned.nodes.find(n => n.id === id)!.amount, 0); assert.equal(returned.nodes.find(n => n.id === id)!.group.visible, false);
+  assert.equal(hashCell(-3, 5), hashCell(-3, 5)); assert.notEqual(hashCell(-3, 5), hashCell(5, -3));
+  assert.ok(world.groundAt(22, -27) > 0); assert.equal(world.groundAt(0, 0), -10);
+});
+test('marine skeleton waves and autonomous towers run without UI commands', () => {
+  const scene = new THREE.Scene(), ship = new THREE.Group(); scene.add(ship); const blocks = starterBlocks();
+  const combat = new Combat(scene, ship, () => blocks, () => {}, () => {}, () => {});
+  const oldRandom = Math.random; let seed = 42; Math.random = () => { seed = Math.imul(seed, 1664525) + 1013904223 | 0; return (seed >>> 0) / 4294967296; };
+  try { combat.rebuildSupport(); const camera = new THREE.PerspectiveCamera(); for (let i = 0; i < 800; i++) combat.tick(.1, 110 + i * .1, camera); assert.equal(combat.wave, 1); assert.ok(combat.kills > 0, 'towers should kill approaching enemies automatically'); assert.ok(combat.enemies.length <= 40); } finally { Math.random = oldRandom; }
+});

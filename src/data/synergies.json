@@ -1,0 +1,20 @@
+[
+  {
+    "source": "amplifier",
+    "effect": "fireRate",
+    "amount": 0.25,
+    "stackLimit": 2
+  },
+  {
+    "source": "furnace",
+    "effect": "fire",
+    "amount": 1,
+    "stackLimit": 1
+  },
+  {
+    "source": "repair",
+    "effect": "repair",
+    "amount": 20,
+    "stackLimit": 4
+  }
+]
