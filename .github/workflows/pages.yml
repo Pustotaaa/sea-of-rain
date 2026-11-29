@@ -1,0 +1,76 @@
+name: Build and publish Sea of Rain
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sea-of-rain-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Package the browser build
+        run: (cd dist && zip -qr ../sea-of-rain.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sea-of-rain
+          path: sea-of-rain.zip
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy static build
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: v2.0.0
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sea-of-rain
+      - name: Publish v2.0.0
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" sea-of-rain.zip \
+            --target "$GITHUB_SHA" \
+            --title "Sea of Rain $RELEASE_TAG" \
+            --notes "Браузерная сборка «Архипелаг — открытое море» с обновлённым верстаком и съёмными палубными факелами."
