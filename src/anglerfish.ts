@@ -5,7 +5,11 @@ import { paletteGlow, paletteMaterial } from './palette.ts';
 export const ANGLER_WAIT = 30;
 const PURSUIT_SPEED = .85;
 const DISTANCE_LIMIT = 55;
-const FOLLOW_DISTANCE = 9;
+const STRIKE_RANGE = 10;
+const WINDUP_TIME = 1.1;
+const CHARGE_TIME = 1.8;
+const REST_TIME = 5;
+const NOSE_OFFSET = 3.25;
 const TAU = Math.PI * 2;
 
 export class Anglerfish {
@@ -17,9 +21,15 @@ export class Anglerfish {
   private readonly target = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private readonly step = new THREE.Vector3();
+  private readonly nextPosition = new THREE.Vector3();
+  private readonly nose = new THREE.Vector3();
   private idle = 0;
   private swimTime = 0;
   private initialized = false;
+  private phase: 'pursuit' | 'windup' | 'charge' | 'recover' = 'pursuit';
+  private phaseTime = 0;
+  private chargeHeading = 0;
+  get attackPhase() { return this.phase; }
 
   constructor(scene: THREE.Scene, private isWater: (x: number, z: number) => boolean) {
     const bodyMaterial = mat(0x273947), finMaterial = mat(0x31465a);
@@ -82,7 +92,7 @@ export class Anglerfish {
     scene.add(this.group);
   }
 
-  update(dt: number, ship: THREE.Vector3, yaw: number) {
+  update(dt: number, ship: THREE.Vector3, yaw: number, biteHull: (point: THREE.Vector3) => boolean = () => false) {
     const dx = ship.x - this.stopPosition.x, dz = ship.z - this.stopPosition.y;
     if (!this.initialized || dx * dx + dz * dz > .75 ** 2) {
       this.stopPosition.set(ship.x, ship.z);
@@ -105,6 +115,7 @@ export class Anglerfish {
       }
       if (!spawned) return false;
       this.swimTime = 0;
+      this.changePhase('pursuit');
       return true;
     }
 
@@ -119,25 +130,65 @@ export class Anglerfish {
       this.stopPosition.set(ship.x, ship.z);
       return false;
     }
-    if (distance > FOLLOW_DISTANCE) {
-      this.direction.multiplyScalar(1 / distance);
-      const heading = Math.atan2(-this.direction.x, -this.direction.z);
+    const heading = Math.atan2(-this.direction.x, -this.direction.z);
+    this.phaseTime += dt;
+    if (this.phase === 'pursuit' && distance <= STRIKE_RANGE &&
+        (distance < 1e-6 || this.isWater(position.x + this.direction.x * .55, position.z + this.direction.z * .55))) {
+      this.changePhase('windup');
+    }
+    if (this.phase === 'windup') {
+      this.face(heading, dt, 5);
+      const retreat = Math.min(.65 * dt, 1);
+      this.swim(heading + Math.PI, retreat);
+      if (this.phaseTime >= WINDUP_TIME) {
+        this.chargeHeading = heading;
+        this.changePhase('charge');
+      }
+    } else if (this.phase === 'charge') {
+      const speed = Math.min(7.2, 1.4 + 7 * this.phaseTime);
+      this.face(this.chargeHeading, dt, 10);
+      const moved = this.swim(this.chargeHeading, speed * dt);
+      this.nose.copy(position).addScaledVector(this.step, NOSE_OFFSET);
+      if (!moved || biteHull(this.nose) || this.phaseTime >= CHARGE_TIME) this.changePhase('recover');
+    } else if (this.phase === 'recover') {
+      this.face(heading, dt, 3);
+      if (distance < STRIKE_RANGE + 2) this.swim(heading + Math.PI, 1.5 * dt);
+      if (this.phaseTime >= REST_TIME) this.changePhase('pursuit');
+    } else {
       for (const offset of [0, .65, -.65, 1.25, -1.25]) {
         const angle = heading + offset;
         this.step.set(-Math.sin(angle), 0, -Math.cos(angle));
-        const clearance = Math.min(5, distance - FOLLOW_DISTANCE);
+        const clearance = Math.min(5, distance);
         if (!this.isWater(position.x + this.step.x * clearance, position.z + this.step.z * clearance)) continue;
-        position.addScaledVector(this.step, Math.min(distance - FOLLOW_DISTANCE, PURSUIT_SPEED * dt));
-        const turn = THREE.MathUtils.euclideanModulo(angle - this.group.rotation.y + Math.PI, TAU) - Math.PI;
-        this.group.rotation.y += turn * (1 - Math.exp(-dt * 1.5));
+        if (this.swim(angle, Math.min(distance, PURSUIT_SPEED * dt))) this.face(angle, dt, 1.5);
         break;
       }
     }
     this.swimTime += dt;
-    position.y = -.82 + Math.sin(this.swimTime * 1.05) * .22;
-    this.tail.rotation.y = Math.sin(this.swimTime * 2.25) * .36;
+    const charging = this.phase === 'charge';
+    position.y = (charging ? -.52 : -.82) + Math.sin(this.swimTime * 1.05) * .22;
+    this.tail.rotation.y = Math.sin(this.swimTime * (charging ? 8 : 2.25)) * .36;
     this.lure.rotation.z = Math.sin(this.swimTime * 1.6) * .1;
-    this.light.intensity = 270 + Math.sin(this.swimTime * 5) * 26;
+    this.light.intensity = this.phase === 'windup' ? 390 + Math.sin(this.phaseTime * 20) * 110
+      : 270 + Math.sin(this.swimTime * 5) * 26;
     return false;
+  }
+
+  private changePhase(phase: typeof this.phase) {
+    this.phase = phase;
+    this.phaseTime = 0;
+  }
+
+  private face(heading: number, dt: number, speed: number) {
+    const turn = THREE.MathUtils.euclideanModulo(heading - this.group.rotation.y + Math.PI, TAU) - Math.PI;
+    this.group.rotation.y += turn * (1 - Math.exp(-dt * speed));
+  }
+
+  private swim(heading: number, distance: number) {
+    this.step.set(-Math.sin(heading), 0, -Math.cos(heading));
+    this.nextPosition.copy(this.group.position).addScaledVector(this.step, distance);
+    if (!this.isWater(this.nextPosition.x, this.nextPosition.z)) return false;
+    this.group.position.copy(this.nextPosition);
+    return true;
   }
 }

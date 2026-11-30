@@ -11,7 +11,7 @@ test('the starter uses only unit blocks on two levels and keeps its equipment', 
   const blocks = starterBlocks();
   assert.ok(blocks.every(block => block.size === 1));
   assert.deepEqual([...new Set(blocks.map(block => block.y))], [0, 1]);
-  assert.deepEqual(blocks.filter(b => b.type !== 'wood').map(b => b.type).sort(), ['helm', 'sail']);
+  assert.deepEqual(blocks.filter(b => b.type !== 'wood').map(b => b.type).sort(), ['helm', 'sail', 'torch', 'torch', 'turret', 'turret']);
   assert.equal(new Set(blocks.map(b => `${b.x},${b.y},${b.z}`)).size, blocks.length);
 });
 test('large construction respects footprint, adjacency and grid limits', () => {
@@ -60,11 +60,6 @@ test('island streaming retains looted chests and deterministic terrain after unl
 });
 test('marine skeleton waves and autonomous towers run without UI commands', () => {
   const scene = new THREE.Scene(), ship = new THREE.Group(); scene.add(ship); const blocks = starterBlocks();
-  for (const block of blocks) if (block.y === 1 && block.z === -3 && (block.x === -3 || block.x === 2)) {
-    block.type = 'turret';
-    block.hp = SPECS.turret.hp;
-    block.dir = block.x < 0 ? 3 : 1;
-  }
   const combat = new Combat(scene, ship, () => blocks, () => {}, () => {}, () => {});
   const oldRandom = Math.random; let seed = 42; Math.random = () => { seed = Math.imul(seed, 1664525) + 1013904223 | 0; return (seed >>> 0) / 4294967296; };
   try { combat.rebuildSupport(); const camera = new THREE.PerspectiveCamera(); combat.tick(.1, 110, camera);
@@ -116,4 +111,48 @@ test('an angler starts pursuing only after 30 stationary seconds and swims slowl
   ship.z = -100;
   fish.update(.1, ship, 0);
   assert.equal(fish.group.visible, false);
+});
+
+test('an angler winds up, accelerates and hits once before retreating', () => {
+  const ship = new THREE.Vector3(), fish = new Anglerfish(new THREE.Scene(), () => true);
+  fish.update(30, ship, 0);
+  fish.group.position.z = 9.5;
+  let hits = 0;
+  const bite = (point: THREE.Vector3) => {
+    if (point.z > 5.5) return false;
+    hits++;
+    return true;
+  };
+  fish.update(.05, ship, 0, bite);
+  assert.equal(fish.attackPhase, 'windup');
+  for (let i = 0; i < 10; i++) fish.update(.05, ship, 0, bite);
+  assert.equal(hits, 0);
+  for (let i = 0; i < 13; i++) fish.update(.05, ship, 0, bite);
+  assert.equal(fish.attackPhase, 'charge');
+
+  const start = fish.group.position.z;
+  fish.update(.05, ship, 0, bite);
+  const afterFirst = fish.group.position.z;
+  fish.update(.05, ship, 0, bite);
+  assert.ok(afterFirst - fish.group.position.z > start - afterFirst);
+  for (let i = 0; i < 30; i++) fish.update(.05, ship, 0, bite);
+  assert.equal(hits, 1);
+  assert.equal(fish.attackPhase, 'recover');
+});
+
+test('a ship can move sideways out of the committed charge', () => {
+  const ship = new THREE.Vector3(), fish = new Anglerfish(new THREE.Scene(), () => true);
+  fish.update(30, ship, 0);
+  fish.group.position.z = 9.5;
+  for (let i = 0; i < 24; i++) fish.update(.05, ship, 0);
+  assert.equal(fish.attackPhase, 'charge');
+  ship.x = 6;
+  let hits = 0;
+  for (let i = 0; i < 40; i++) fish.update(.05, ship, 0, point => {
+    if (Math.abs(ship.x - point.x) > 2 || Math.abs(ship.z - point.z) > 4) return false;
+    hits++;
+    return true;
+  });
+  assert.equal(hits, 0);
+  assert.equal(fish.attackPhase, 'recover');
 });

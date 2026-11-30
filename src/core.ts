@@ -24,12 +24,15 @@ export function starterBlocks(): Block[] {
     for (let x = -halfWidth; x < halfWidth; x++) {
       add('wood', x, 0, z);
       const atSide = x === -halfWidth || x === halfWidth - 1;
-      if (atSide || z === -5) add('wood', x, 1, z);
+      if (atSide && z === -3) add('turret', x, 1, z, x < 0 ? 3 : 1);
+      else if (atSide || z === -5) add('wood', x, 1, z);
     }
   }
 
   add('helm', 0, 1, -2);
   add('sail', -1, 1, -3);
+  add('torch', -2, 1, 4);
+  add('torch', 1, 1, 4);
   return blocks;
 }
 export function addStarterTorches(blocks: Block[], firstId: number, deep: boolean) {

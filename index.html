@@ -17,7 +17,6 @@
 <div id="interaction" class="interaction hidden"><div class="interaction-heading"><span id="interactIcon"></span><span id="interactName"></span></div><small id="interactAction"></small></div>
 <div id="heldInfo" class="held-info hidden"><b id="heldName"></b><span id="heldStats"></span><small id="placementStatus"></small></div>
 <nav class="touch-menu" aria-label="Меню игры">
-  <button id="touchInventory" type="button" class="secondary" aria-haspopup="dialog">Инвентарь</button>
   <button id="touchBlueprint" type="button" class="secondary">Чертёж</button>
 </nav>
 <div id="hotbar" class="hotbar" aria-label="Панель быстрого доступа"></div><div id="notification" class="notification" role="status"></div><div id="paused" class="pause-label hidden">Пауза</div>
@@ -77,10 +76,15 @@
     <h1 id="settingsTitle">Настройки</h1>
     <button id="settingsClose" type="button" class="close-button" aria-label="Закрыть настройки" autofocus>×</button>
   </header>
-  <div class="settings-row gamma-row">
+  <div class="settings-row settings-slider">
     <label for="gammaInput">Гамма</label><output id="gammaValue" for="gammaInput">1,00</output>
     <input id="gammaInput" type="range" min="0.60" max="2.20" step="0.05" value="1.00">
     <button id="gammaReset" type="button" class="secondary">Сбросить</button>
+  </div>
+  <div class="settings-row settings-slider">
+    <label for="fovInput">Угол обзора</label><output id="fovValue" for="fovInput">70°</output>
+    <input id="fovInput" type="range" min="50" max="100" step="1" value="70">
+    <button id="fovReset" type="button" class="secondary" aria-label="Сбросить угол обзора">Сбросить</button>
   </div>
   <div class="settings-row">
     <label for="graphicsQuality">Качество графики</label>
@@ -95,14 +99,6 @@
     <button id="returnToMenu" type="button" class="secondary">В главное меню</button>
     <output id="settingsSaveStatus" aria-live="polite"></output>
   </div>
-</dialog>
-<dialog id="inventoryPanel" class="inventory-panel" aria-labelledby="inventoryTitle">
-  <header class="inventory-heading">
-    <h1 id="inventoryTitle">Инвентарь</h1>
-    <button id="inventoryClose" class="close-button" aria-label="Закрыть инвентарь" autofocus>×</button>
-  </header>
-  <div id="inventoryGrid" class="inventory-grid" aria-label="Предметы"></div>
-  <footer class="inventory-footer"><span>Выбери блок, чтобы взять его в руку</span><span id="inventoryPages" class="hidden"><button id="inventoryPrev" class="secondary" aria-label="Предыдущая страница">‹</button> <span id="inventoryPage"></span> <button id="inventoryNext" class="secondary" aria-label="Следующая страница">›</button></span><span class="inventory-key"><kbd>Tab</kbd> Закрыть</span></footer>
 </dialog>
 <section id="lost" class="lost hidden"><div class="eyebrow">МОРЕ ПОМНИТ КАЖДОГО</div><h1>«Странник» ушёл на дно.</h1><p id="lostStats"></p><button id="restartBtn">Новый корабль</button></section>
 <div id="loading"><svg viewBox="0 0 40 40"><path d="M20 4v25M20 7L8 25h12M23 13l9 12h-9M6 29h29l-5 6H11z"/></svg><span>АРХИПЕЛАГ</span><small>Море без границ.</small></div><script type="module" src="/src/main.ts"></script></body></html>

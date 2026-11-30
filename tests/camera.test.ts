@@ -8,6 +8,7 @@ test('helm camera can orbit a moving ship while the heading stays fixed', () => 
   const rig = new ShipCamera(camera, () => 0);
   rig.update(ship, heading, 2);
   const initial = camera.position.clone();
+  expect(initial.distanceTo(new THREE.Vector3(0, 1.6, 0))).toBeCloseTo(12.5);
   rig.rotate(Math.PI / .0024, 0);
   ship.set(17, 0, 20);
   rig.update(ship, heading, 2);

@@ -27,7 +27,7 @@
 #healthFill.danger { background: var(--danger); }
 #healthFill.healing { background: var(--healing); }
 
-.inventory-panel, .settings-panel {
+.settings-panel {
   width: min(36rem, 94vw);
   max-width: none;
   max-height: 94dvh;
@@ -40,40 +40,6 @@
   color: #e0e3eb;
   box-shadow: 0 24px 80px #050e12aa;
 }
-.inventory-panel::backdrop { background: #080e1ebb; }
-.inventory-heading, .inventory-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.inventory-heading { padding-bottom: 16px; }
-.inventory-heading h1 { margin: 0; font: 1.4rem Prata, Georgia, serif; }
-.inventory-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: clamp(3px, 1vw, 7px); }
-.inventory-cell {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  aspect-ratio: 1;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #0d1221;
-  color: inherit;
-}
-.inventory-cell.occupied { background: #1c2439; }
-button.inventory-cell:hover { border-color: var(--accent); }
-
-
-.inventory-cell-count, .inventory-cell-size {
-  position: absolute;
-  bottom: 2px;
-  padding: 1px 3px;
-  border-radius: 3px;
-  background: #0b101e;
-  font-size: clamp(.55rem, 1.6vw, .76rem);
-  font-variant-numeric: tabular-nums;
-}
-.inventory-cell-count { right: 2px; }
-.inventory-cell-size { left: 2px; color: #babec8; }
-.inventory-footer { margin-top: 16px; color: #bbbec8; font-size: .78rem; }
-.inventory-footer kbd { border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; color: var(--accent); }
 
 .world-filters { position: absolute; pointer-events: none; }
 #world.gamma-adjusted { filter: url(#worldGamma); }
@@ -124,7 +90,7 @@ body:has(.start-menu[open]) #hud { visibility: hidden; }
 .settings-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings-actions output { grid-column: 1 / -1; text-align: center; font-size: .875rem; }
 .settings-actions output:empty { display: none; }
-.gamma-row input { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
+.settings-slider input { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
 .graphics-quality[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 @media(max-width:700px) { .settings-trigger { right: 20px; top: 73px; } }
 
@@ -142,7 +108,6 @@ body:has(.start-menu[open]) #hud { visibility: hidden; }
 .slot-icon { --icon-size: 2.55rem; }
 .slot-count, .slot-size, .slot-index { text-shadow: 0 1px 2px #080c16, 0 0 4px #080c16; }
 .slot-count, .slot-size { padding: 0 2px; border-radius: 3px; background: #0c111fd9; }
-.inventory-cell-icon { --icon-size: 75%; }
 .interaction-heading { display: flex; align-items: center; }
 .interaction-heading { gap: 6px; justify-content: center; font-size: .875rem; letter-spacing: .03em; }
 #interactIcon { display: inline-flex; }
@@ -228,7 +193,7 @@ body.blueprint-open #hud, body.blueprint-open .vignette { visibility: hidden; }
   font-weight: 800;
   box-shadow: inset 0 1px 0 #fff2c88c, 0 0 18px #fd9d323a;
 }
-.start-menu :focus-visible, .inventory-panel :focus-visible, .settings-panel :focus-visible, .blueprint :focus-visible, .hotbar :focus-visible {
+.start-menu :focus-visible, .settings-panel :focus-visible, .blueprint :focus-visible, .hotbar :focus-visible {
   outline: 2px solid var(--ui-gold);
   outline-offset: 2px;
 }
@@ -255,7 +220,7 @@ body.blueprint-open #hud, body.blueprint-open .vignette { visibility: hidden; }
   background: radial-gradient(ellipse at 50% 0%, #483527, #121925 75%);
   box-shadow: inset 0 0 14px #fcb24b57;
 }
-.inventory-cell.occupied:hover, .slot.selected, .graphics-quality[aria-pressed="true"] {
+.slot.selected, .graphics-quality[aria-pressed="true"] {
   border-color: var(--ui-gold);
   color: var(--ui-gold-bright);
   background: var(--ui-selected);
@@ -276,7 +241,7 @@ body.blueprint-open #hud, body.blueprint-open .vignette { visibility: hidden; }
 .ingredient-row small { color: var(--ui-muted); font-size: .75rem; text-align: right; }
 .ingredient-row.missing small { color: #ffac99; }
 
-.start-menu, .inventory-panel, .settings-panel {
+.start-menu, .settings-panel {
   border: 1px solid var(--ui-border-light);
   border-radius: 12px;
   color: #edf2ff;
@@ -285,15 +250,14 @@ body.blueprint-open #hud, body.blueprint-open .vignette { visibility: hidden; }
 }
 .start-menu .naval-crest { width: 4.5rem; margin: 0 auto 1rem; font-size: 2.7rem; }
 .start-menu h1 { margin-bottom: 1.65rem; font-family: Georgia, serif; font-weight: 700; }
-.start-menu::backdrop, .inventory-panel::backdrop, .settings-panel::backdrop { background: #0611219c; backdrop-filter: blur(5px); }
-.inventory-heading, .settings-heading { border-bottom: 1px solid var(--ui-border); }
+.start-menu::backdrop, .settings-panel::backdrop { background: #0611219c; backdrop-filter: blur(5px); }
+.settings-heading { border-bottom: 1px solid var(--ui-border); }
 .settings-heading { padding-bottom: .75rem; margin-bottom: 0; }
 .settings-heading + .settings-row { border-top: 0; }
-.inventory-grid { margin-top: .8rem; }
-.inventory-cell, .slot { border-color: var(--ui-border); background: var(--ui-well); }
-.inventory-cell.occupied, .slot:not(.selected, .empty) { background: var(--ui-control); box-shadow: var(--ui-trim); }
-.inventory-footer kbd, .settings-row output, .blueprint kbd { color: var(--ui-gold-bright); }
-.gamma-row input { accent-color: var(--ui-gold); }
+.slot { border-color: var(--ui-border); background: var(--ui-well); }
+.slot:not(.selected, .empty) { background: var(--ui-control); box-shadow: var(--ui-trim); }
+.settings-row output, .blueprint kbd { color: var(--ui-gold-bright); }
+.settings-slider input { accent-color: var(--ui-gold); }
 .hotbar, .health, .time, .held-info, .settings-trigger, .notification, .blueprint-tools, .blueprint-footer {
   border: 1px solid var(--ui-border);
   border-radius: 8px;
@@ -318,19 +282,14 @@ body.blueprint-open #hud, body.blueprint-open .vignette { visibility: hidden; }
     --screen-gap: .5rem;
   }
 
-  .start-menu, .inventory-panel, .settings-panel {
+  .start-menu, .settings-panel {
     max-width: calc(100% - var(--safe-left) - var(--safe-right) - 1rem);
     max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 1rem);
     overflow: auto;
     overscroll-behavior: contain;
   }
-  .inventory-panel { width: min(36rem, 100%); }
-  .inventory-grid { grid-template-columns: repeat(auto-fit, minmax(min(46px, 100%), 1fr)); }
-  .inventory-footer { flex-wrap: wrap; gap: .5rem; }
-  #inventoryPages { display: inline-flex; align-items: center; gap: .35rem; }
-  #inventoryPages button, .inventory-panel .close-button, .settings-panel .close-button,
-  .settings-panel button, .start-menu button { min-height: 44px; }
-  .gamma-row input { min-height: 30px; }
+  .settings-panel .close-button, .settings-panel button, .start-menu button { min-height: 44px; }
+  .settings-slider input { min-height: 30px; }
 
   #world { width: 100%; height: 100dvh; }
   .hotbar {
@@ -384,7 +343,6 @@ body.blueprint-open #hud, body.blueprint-open .vignette { visibility: hidden; }
     pointer-events: auto;
   }
   .touch-menu button { min-height: 44px; padding: .45rem .65rem; }
-  .inventory-key { display: none; }
 }
 @media (pointer: coarse) and (min-width: 721px) and (min-height: 481px) {
   .touch-menu { top: 8.25rem; right: 35px; }

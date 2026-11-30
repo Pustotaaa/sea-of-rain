@@ -57,3 +57,12 @@ test('mirroring turns blocks toward the opposite side, then undo restores both s
   expect(draft.blocks).toEqual([...blocks, torch]);
   expect(draft.inventory).toEqual(stock);
 });
+
+test('a dismantle that needs a seventh slot leaves the blueprint intact', () => {
+  const blocks = starterBlocks();
+  const stock = { 'wood:1': 2, 'stone:1': 1, 'armor:1': 1, 'torch:1': 1, 'sail:1': 1, 'helm:1': 1 };
+  const draft = new BlueprintDraft(blocks, stock, blocks.length + 1);
+  expect(draft.remove(blocks.find(block => block.type === 'turret')!)).toMatch(/ячейки/);
+  expect(draft.blocks).toEqual(blocks);
+  expect(draft.inventory).toEqual(stock);
+});

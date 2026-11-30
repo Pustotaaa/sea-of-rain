@@ -35,7 +35,7 @@ export class SoulCamera {
 export class ShipCamera {
   private orbit = Math.atan2(9, 16);
   private elevation = Math.atan2(9, Math.hypot(9, 16));
-  private readonly distance = Math.hypot(9, 9, 16);
+  private readonly distance = 12.5;
   private readonly target = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
 

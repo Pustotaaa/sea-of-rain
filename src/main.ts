@@ -6,7 +6,7 @@ import { equipment, hullDetails } from './equipment.ts';
 import { OceanWorld, disposeObject } from './world.ts';
 import { Combat } from './combat.ts';
 import { ShipCamera, SoulCamera, setSoulAimRay, withinSoulReach } from './camera.ts';
-import { INVENTORY_SLOTS, inventorySlots, type InventoryStack } from './inventory.ts';
+import { QUICK_ACCESS_FULL, arrangeQuickSlots, quickSlotFor, quickStock, type QuickSlot } from './quick-access.ts';
 import { icon, type ItemIcon } from './item-icons.ts';
 import { ShipGrid } from './ship-grid.ts';
 import { ShipPhysics, initializePhysics } from './physics.ts';
@@ -33,10 +33,11 @@ const startButton = $<HTMLButtonElement>('startGame');
 const closeButton = $<HTMLButtonElement>('closeGame');
 const closedMenuActions = $('closedMenuActions');
 const startMenuStatus = $('startMenuStatus');
+const DEFAULT_FOV = 70;
 const worldSlot = new URLSearchParams(location.search).get('ship') === 'new' ? 'starter' : 'sandbox';
 type HotSlot = { type: BlockType | null; size: BlockSize };
 type DraftSave = { blocks: Block[]; inventory: Inventory; nextId: number };
-type Save = { version: 2 | 3 | 4 | 5 | 6; chests?: ChestProgress; legacyHull?: 'deep' | 'shallow'; blocks: Block[]; inventory: Inventory; elapsed: number; health: number; seed: number; ship: { x: number; y?: number; z: number; yaw: number }; soul: { x: number; y: number; z: number; yaw: number; pitch: number }; wave: number; nextWave: number; kills: number; hotbar: HotSlot[]; blueprint?: DraftSave };
+type Save = { version: 2 | 3 | 4 | 5 | 6 | 7; quickSlots?: QuickSlot[]; oldStock?: { ship: Inventory; draft: Inventory }; chests?: ChestProgress; legacyHull?: 'deep' | 'shallow'; blocks: Block[]; inventory?: Inventory; elapsed: number; health: number; seed: number; ship: { x: number; y?: number; z: number; yaw: number }; soul: { x: number; y: number; z: number; yaw: number; pitch: number }; wave: number; nextWave: number; kills: number; hotbar?: HotSlot[]; blueprint?: DraftSave };
 function validBlocks(blocks: Block[]) {
   return Array.isArray(blocks) && blocks.length <= SHIP_LIMIT && blocks.every(b =>
     b && Object.hasOwn(SPECS, b.type) && [1, 2, 4].includes(b.size) &&
@@ -47,7 +48,7 @@ function validBlocks(blocks: Block[]) {
 async function readSave(): Promise<Save | undefined> {
   try {
     const saved = await loadWorld<Save>(worldSlot);
-    if (!saved || (saved.version !== 2 && saved.version !== 3 && saved.version !== 4 && saved.version !== 5 && saved.version !== 6) || !validBlocks(saved.blocks) || !Number.isFinite(saved.health) || saved.health <= 0) return;
+    if (!saved || (saved.version !== 2 && saved.version !== 3 && saved.version !== 4 && saved.version !== 5 && saved.version !== 6 && saved.version !== 7) || !validBlocks(saved.blocks) || !Number.isFinite(saved.health) || saved.health <= 0) return;
     if (![saved.ship.x, saved.ship.z, saved.ship.yaw, saved.soul.x, saved.soul.y, saved.soul.z, saved.elapsed].every(Number.isFinite)) return;
     const draft = saved.blueprint;
     if (draft && (!validBlocks(draft.blocks) || !draft.inventory || !Number.isSafeInteger(draft.nextId) ||
@@ -80,6 +81,16 @@ async function readSave(): Promise<Save | undefined> {
       if (saved.hotbar) saved.hotbar = saved.hotbar.map(slot =>
         slot.type && retiredModules.has(slot.type) ? { type: 'wood', size: 1 } : slot);
     }
+    if (saved.version < 7) {
+      const preferred = saved.hotbar?.map(slot => slot.type ? { type: slot.type, size: slot.size } : null);
+      const { slots, overflow } = arrangeQuickSlots(saved.inventory, preferred);
+      const draftSlots = saved.blueprint && arrangeQuickSlots(saved.blueprint.inventory, preferred);
+      saved.quickSlots = slots;
+      if (saved.blueprint && draftSlots) saved.blueprint.inventory = quickStock(draftSlots.slots);
+      if (Object.keys(overflow).length || (draftSlots && Object.keys(draftSlots.overflow).length)) {
+        saved.oldStock = { ship: overflow, draft: draftSlots?.overflow ?? {} };
+      }
+    }
     return saved;
   } catch { return undefined; }
 }
@@ -94,7 +105,7 @@ function showStartMenu(closed = false) {
 
 async function init(saved?: Save) {
   await initializePhysics();
-  let blocks = saved?.blocks ?? starterBlocks(), inventory = saved?.inventory ?? emptyInventory();
+  let blocks = saved?.blocks ?? starterBlocks();
   let nextId = Math.max(saved?.blueprint?.nextId ?? 1, Math.max(0, ...blocks.map(b => b.id)) + 1);
   const legacyHull = saved && (saved.version >= 4 ? saved.legacyHull
     : blocks.some(b => b.y < 0) ? 'deep' : 'shallow');
@@ -103,11 +114,10 @@ async function init(saved?: Save) {
   const palette = new GamePalette('night');
   let mountedHelm: Block | undefined, damageUntil = 0, healUntil = 0;
   const audio = new GameAudio(); let debug: ReturnType<typeof import('./debug.ts').createDebug> | undefined;
-  const state = { elapsed: saved?.elapsed ?? 0, health: saved?.health ?? 1000, yaw: saved?.ship.yaw ?? 0, speed: 0, anchored: true, grounded: false, driving: false, chart: false, paused: true, active: false, ended: false, selected: 0, rotation: 0, swing: 0 };
-  const hotbar: HotSlot[] = saved?.hotbar ?? ([null, 'wood', 'stone', 'armor', 'stairs', 'sail', 'helm', null, null] as const).map(type => ({ type, size: 1 }));
+  const state = { elapsed: saved?.elapsed ?? 0, health: saved?.health ?? 1000, yaw: saved?.ship.yaw ?? 0, speed: 0, anchored: true, grounded: false, driving: false, chart: false, paused: true, active: false, ended: false, selected: -1, rotation: 0, swing: 0 };
+  let hotbar = saved?.quickSlots ?? arrangeQuickSlots().slots;
   const keys = new Set<string>(); let pressed = false, lookDrag = false, dragX = 0, dragY = 0, notifyTime = 0, hitCooldown = 0, uiClock = 0, streamClock = 0, mapClock = 0, saveClock = 0, repairClock = 0, mapYaw = 0;
   const canvas = $<HTMLCanvasElement>('world');
-  const inventoryPanel = $<HTMLDialogElement>('inventoryPanel');
   const settingsPanel = $<HTMLDialogElement>('settingsPanel');
   const settingsOpen = $<HTMLButtonElement>('settingsOpen');
   const gammaInput = $<HTMLInputElement>('gammaInput');
@@ -119,9 +129,6 @@ async function init(saved?: Save) {
   let blueprintHadMouse = false, blueprintWasPaused = false, blueprintLanding = 0;
   let saveFailed = false;
   let redrawMenuBackdrop = true;
-  let inventoryPage = 0;
-  let previousInventorySlots: (InventoryStack | null)[] = [];
-  let inventoryWasPaused = false, inventoryHadMouse = false;
   let settingsWasPaused = false, settingsHadMouse = false;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(canvas.clientWidth, canvas.clientHeight, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = WORLD_EXPOSURE;
   const scene = new THREE.Scene();
@@ -129,7 +136,23 @@ async function init(saved?: Save) {
   const localLighting = new LocalLighting(scene);
   const night = sampleDaylight(MIDNIGHT, lighting.frame);
   const daylight = palette.update(night.daylight);
-  const camera = new THREE.PerspectiveCamera(70, canvas.clientWidth / Math.max(1, canvas.clientHeight), .065, 90); camera.rotation.order = 'YXZ'; scene.add(camera);
+  const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, canvas.clientWidth / Math.max(1, canvas.clientHeight), .065, 90); camera.rotation.order = 'YXZ'; scene.add(camera);
+  const fovInput = $<HTMLInputElement>('fovInput');
+  const fovValue = $<HTMLOutputElement>('fovValue');
+  function setFov(value: number) {
+    const requested = Number.isFinite(value) ? Math.round(value) : DEFAULT_FOV;
+    camera.fov = THREE.MathUtils.clamp(requested, Number(fovInput.min), Number(fovInput.max));
+    camera.updateProjectionMatrix();
+    fovInput.value = String(camera.fov);
+    fovValue.value = `${camera.fov}°`;
+  }
+  function saveFov() {
+    try { localStorage.setItem('archipelago-fov', fovInput.value); } catch { /* The current choice still works. */ }
+  }
+  try { setFov(Number(localStorage.getItem('archipelago-fov') ?? DEFAULT_FOV)); } catch { setFov(DEFAULT_FOV); }
+  fovInput.oninput = () => setFov(fovInput.valueAsNumber);
+  fovInput.onchange = saveFov;
+  $('fovReset').onclick = () => { setFov(DEFAULT_FOV); saveFov(); };
   const quality = new RenderQuality(renderer, scene, camera);
   const graphicsButton = $<HTMLButtonElement>('graphicsQuality');
   graphicsButton.disabled = !quality.supportsEffects;
@@ -204,7 +227,11 @@ async function init(saved?: Save) {
   let aimedBlock: Block | null = null, aimedChart = false, blockHit: THREE.Intersection | null = null;
   let candidate: { x: number; y: number; z: number; size: BlockSize; error: string } | null = null;
   const blockVisuals = new Map<number, THREE.Group>();
-  const combat = new Combat(scene, ship, () => blocks, (damage, b) => {
+  const combat = new Combat(scene, ship, () => blocks, damageShip,
+    position => particles.emit('spark', position.add(new THREE.Vector3(0, .7, 0)), 0xa189d4, 14), notify, () => audio.play('shot'));
+  combat.wave = saved?.wave ?? 0; combat.kills = saved?.kills ?? 0; combat.nextWave = Math.max(state.elapsed + 35, saved?.nextWave ?? 110);
+
+  function damageShip(damage: number, b: Block) {
     state.health = Math.max(0, state.health - damage); damageUntil = state.elapsed + .65;
     const impact = blockCenter(b);
     particles.emit('spark', ship.localToWorld(new THREE.Vector3(impact.x, impact.y + .35, impact.z)), 0xff9366, 13);
@@ -213,8 +240,26 @@ async function init(saved?: Save) {
       const c = blockCenter(b); combat.debris(ship.localToWorld(new THREE.Vector3(c.x, c.y, c.z)), palette.colors.danger.getHex(), 10);
       blocks = blocks.filter(o => o !== b); rebuildShip();
     }
-  }, position => particles.emit('spark', position.add(new THREE.Vector3(0, .7, 0)), 0xa189d4, 14), notify, () => audio.play('shot'));
-  combat.wave = saved?.wave ?? 0; combat.kills = saved?.kills ?? 0; combat.nextWave = Math.max(state.elapsed + 35, saved?.nextWave ?? 110);
+  }
+
+  function biteHull(point: THREE.Vector3) {
+    const local = ship.worldToLocal(point.clone());
+    let hit: Block | undefined;
+    let closest = .55 ** 2;
+    for (const block of blocks) {
+      if (block.y !== 0) continue;
+      const dx = local.x - THREE.MathUtils.clamp(local.x, block.x - .5, block.x + block.size - .5);
+      const dz = local.z - THREE.MathUtils.clamp(local.z, block.z - .5, block.z + block.size - .5);
+      const distance = dx * dx + dz * dz;
+      if (distance < closest) { hit = block; closest = distance; }
+    }
+    if (!hit) return false;
+    damageShip(48, hit);
+    particles.emit('spray', new THREE.Vector3(point.x, .18, point.z), 0xb2ebff, 34);
+    notify('Удильщик протаранил корпус');
+    void saveWorld(true);
+    return true;
+  }
 
   function notify(message: string) { $('notification').textContent = message; $('notification').classList.add('visible'); notifyTime = 4; }
   function stats() {
@@ -224,7 +269,7 @@ async function init(saved?: Save) {
     }
     return cachedStats;
   }
-  function currentSlot() { return hotbar[state.selected]; }
+  function currentSlot() { return hotbar[state.selected] ?? null; }
   function deckPosition(nearX = deepStarter ? -1 : 0, nearZ = deepStarter ? 5 : 4) {
     let best: { x: number; y: number; z: number; score: number } | undefined;
     for (const block of blocks) {
@@ -277,33 +322,48 @@ async function init(saved?: Save) {
   }
   function updateHand() {
     for (const c of [...hand.children]) disposeObject(c); const slot = currentSlot();
-    if (slot.type) { const model = SPECS[slot.type].weapon ? createWeapon(slot.type, 0) : ['wood', 'stone', 'armor'].includes(slot.type) ? new THREE.Group() : equipment(slot.type); if (['wood', 'stone', 'armor'].includes(slot.type)) box(model, 0, .5, 0, 1, 1, 1, SPECS[slot.type].color); model.scale.setScalar(slot.type === 'sail' ? .085 : .22); model.rotation.set(.1, -.6, .04); hand.add(model); }
+    if (slot) { const model = SPECS[slot.type].weapon ? createWeapon(slot.type, 0) : ['wood', 'stone', 'armor'].includes(slot.type) ? new THREE.Group() : equipment(slot.type); if (['wood', 'stone', 'armor'].includes(slot.type)) box(model, 0, .5, 0, 1, 1, 1, SPECS[slot.type].color); model.scale.setScalar(slot.type === 'sail' ? .085 : .22); model.rotation.set(.1, -.6, .04); hand.add(model); }
     else { const tool = new THREE.Group(); box(tool, 0, 0, 0, .055, .42, .055, 0x867a97); box(tool, .02, .2, 0, .34, .065, .07, 0xc5bad4); const light = ball(tool, .15, .2, 0, .07, 0xd2c5e4); light.material = new THREE.MeshStandardMaterial({ color: 0xd2c5e4, emissive: 0x9581b1, emissiveIntensity: .7 }); tool.rotation.z = -.4; hand.add(tool); }
   }
   function updateHotbar() {
-    const root = $('hotbar'), scrollLeft = root.scrollLeft;
-    root.replaceChildren();
-    hotbar.forEach((slot, i) => {
-      const button = document.createElement('button'), count = slot.type ? inventory[itemKey(slot.type, slot.size)] ?? 0 : 0;
-      const empty = !!slot.type && count <= 0;
-      button.className = `slot${i === state.selected ? ' selected' : ''}${empty ? ' empty' : ''}`;
-      button.title = empty ? 'Пустая ячейка' : slot.type ? `${SPECS[slot.type].label} · ${slot.size}×${slot.size} · ${count} шт.` : 'Рука души · атака и взаимодействие';
-      button.setAttribute('aria-label', button.title); button.setAttribute('aria-pressed', String(i === state.selected));
-      button.innerHTML = `<span class="slot-index">${i + 1}</span>`;
-      if (!empty) button.innerHTML += icon(slot.type ?? 'hand', 'slot-icon');
-      if (slot.type && !empty) button.innerHTML += `<span class="slot-count">${count}</span>${slot.size > 1 ? `<span class="slot-size">${slot.size}×${slot.size}</span>` : ''}`;
-      button.onclick = () => selectSlot(i); root.append(button);
-    });
-    root.scrollLeft = scrollLeft;
+    const root = $('hotbar');
+    root.replaceChildren(...hotbar.map((slot, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `slot${index === state.selected ? ' selected' : ''}${slot ? '' : ' empty'}`;
+      button.title = slot ? `${SPECS[slot.type].label} · ${slot.size}×${slot.size} · ${slot.count} шт.` : 'Пустая ячейка';
+      button.setAttribute('aria-label', `${index + 1}. ${button.title}`);
+      button.setAttribute('aria-pressed', String(index === state.selected));
+      button.innerHTML = `<span class="slot-index">${index + 1}</span>`;
+      if (slot) {
+        button.innerHTML += icon(slot.type, 'slot-icon') + `<span class="slot-count">${slot.count}</span>`;
+        if (slot.size > 1) button.innerHTML += `<span class="slot-size">${slot.size}×${slot.size}</span>`;
+      }
+      button.onclick = () => selectSlot(index === state.selected ? -1 : index);
+      return button;
+    }));
   }
-  function selectSlot(i: number) { state.selected = (i + hotbar.length) % hotbar.length; updateHotbar(); updateHand(); }
+  function selectSlot(index: number) {
+    state.selected = index;
+    updateHotbar();
+    updateHand();
+    updateAim();
+    updateHUD();
+  }
+  function addToHotbar(index: number, type: BlockType, size: BlockSize) {
+    const stack = hotbar[index];
+    if (stack) stack.count++;
+    else hotbar[index] = { type, size, count: 1 };
+    updateHotbar();
+    if (index === state.selected) updateHand();
+  }
   function blockOfHit(hit: THREE.Intersection): Block | null { let o: THREE.Object3D | null = hit.object; while (o) { const id = o.userData.blockId ?? (o.userData.blockIds && hit.instanceId !== undefined ? o.userData.blockIds[hit.instanceId] : undefined); if (id !== undefined) return blocks.find(b => b.id === id) ?? null; o = o.parent; } return null; }
   function updateAim() {
     nearbyChest = undefined;
     nearbyLoot = undefined;
     aimedBlock = null; aimedChart = false; blockHit = null; candidate = null; ghost.visible = false;
     if (state.driving || state.chart || state.ended || blueprint.open || blueprintLanding > 0) return;
-    let chestReach = 2.2, lootReach = 2.2;
+    let chestReach = 2.2, lootReach = 2.2, canHoldLoot = false;
     for (const chest of world.chests()) {
       const distance = chest.position.distanceTo(soul);
       if (chest.closed && distance < chestReach) { nearbyChest = chest; chestReach = distance; }
@@ -311,9 +371,12 @@ async function init(saved?: Save) {
         if (!chest.canCollect(index)) continue;
         const position = chest.position.clone().add(reward.group.position);
         const distance = position.distanceTo(soul);
-        if (distance < lootReach) {
+        if (distance >= 2.2) continue;
+        const canHold = quickSlotFor(hotbar, reward.type, 1) >= 0;
+        if ((canHold && !canHoldLoot) || (canHold === canHoldLoot && distance < lootReach)) {
           nearbyLoot = { chest, index, position, type: reward.type };
           lootReach = distance;
+          canHoldLoot = canHold;
         }
       }
     }
@@ -331,7 +394,7 @@ async function init(saved?: Save) {
       if (block) { aimedBlock = block; blockHit = hit; break; }
     }
     const slot = currentSlot();
-    if (slot.type && aimedBlock && blockHit) {
+    if (slot && aimedBlock && blockHit) {
       const b = aimedBlock, local = ship.worldToLocal(blockHit.point.clone()); const normal = blockHit.face?.normal.clone() ?? new THREE.Vector3(0, 1, 0); normal.transformDirection(blockHit.object.matrixWorld); normal.transformDirection(ship.matrixWorld.clone().invert());
       const axis = Math.abs(normal.y) >= Math.max(Math.abs(normal.x), Math.abs(normal.z)) ? 'y' : Math.abs(normal.x) > Math.abs(normal.z) ? 'x' : 'z';
       let x = Math.floor(local.x + .5 - (slot.size - 1) / 2), y = b.y, z = Math.floor(local.z + .5 - (slot.size - 1) / 2);
@@ -339,15 +402,21 @@ async function init(saved?: Save) {
       const footprint = { x, y, z, size: slot.size };
       const center = ship.localToWorld(new THREE.Vector3(x + (slot.size - 1) / 2, y + .5, z + (slot.size - 1) / 2));
       const error = placementError(blocks, footprint)
-        || (hero?.overlapsBlock(center, slot.size) ? 'Отойди от места установки' : '')
-        || ((inventory[itemKey(slot.type, slot.size)] ?? 0) < 1 ? 'Нет готового блока этого размера' : '');
+        || (hero?.overlapsBlock(center, slot.size) ? 'Отойди от места установки' : '');
       candidate = { ...footprint, error };
       ghost.position.set(x + (slot.size - 1) / 2, y + .5, z + (slot.size - 1) / 2); ghost.scale.set(slot.size, .98, slot.size); ghost.visible = true; directionArrow.setDirection(new THREE.Vector3(Math.sin(state.rotation*Math.PI/2),0,-Math.cos(state.rotation*Math.PI/2))); ghostMaterial.color.copy(error ? palette.colors.danger : palette.colors.accent); (ghostBorder.material as THREE.LineBasicMaterial).color.copy(ghostMaterial.color);
     }
   }
   function place() {
-    if (!candidate || !currentSlot().type) return; if (candidate.error) { notify(candidate.error); return; } const slot = currentSlot(), type = slot.type!, s = SPECS[type];
-    blocks.push({ id: nextId++, x: candidate.x, y: candidate.y, z: candidate.z, size: slot.size, type, dir: state.rotation, hp: s.hp * slot.size * slot.size, cooldown: 0 }); inventory[itemKey(type, slot.size)]--;
+    const slot = currentSlot();
+    if (!candidate || !slot) return;
+    if (candidate.error) { notify(candidate.error); return; }
+    const { type, size } = slot;
+    blocks.push({ id: nextId++, x: candidate.x, y: candidate.y, z: candidate.z, size, type, dir: state.rotation, hp: SPECS[type].hp * size ** 2, cooldown: 0 });
+    if (--slot.count === 0) {
+      hotbar[state.selected] = null;
+      updateHand();
+    }
     particles.emit('dust', ship.localToWorld(new THREE.Vector3(candidate.x, candidate.y + .7, candidate.z)), SPECS[type].color, 13);
     state.swing = 1; audio.play('place'); rebuildShip(); updateAim();
     void saveWorld(true);
@@ -355,11 +424,12 @@ async function init(saved?: Save) {
   function dismantle() {
     if (!aimedBlock || state.driving) return; const b = aimedBlock;
     if (b.y === 0 && stats().hullArea - b.size ** 2 < 12) { notify('Слишком мало корпуса, чтобы держаться на воде'); return; }
-    blocks = blocks.filter(block => block !== b);
     if (b.hp >= SPECS[b.type].hp * b.size ** 2 * .999) {
-      const key = itemKey(b.type, b.size);
-      inventory[key] = (inventory[key] ?? 0) + 1;
+      const index = quickSlotFor(hotbar, b.type, b.size);
+      if (index < 0) { notify(QUICK_ACCESS_FULL); return; }
+      addToHotbar(index, b.type, b.size);
     }
+    blocks = blocks.filter(block => block !== b);
     combat.debris(ship.localToWorld(new THREE.Vector3(b.x, b.y + .5, b.z)), SPECS[b.type].color, 4);
     state.swing = 1;
     rebuildShip();
@@ -371,7 +441,7 @@ async function init(saved?: Save) {
     hitCooldown = .32;
     state.swing = 1;
     updateAim();
-    if (currentSlot().type) place();
+    if (currentSlot()) place();
     else combat.soulAttack(ray, soul);
   }
   function nearestEquipment(type: BlockType, distance: number) { return blocks.filter(b => b.type === type).map(b => ({ b, distance: ship.localToWorld(new THREE.Vector3(b.x, b.y + .7, b.z)).distanceTo(soul) })).filter(v => v.distance < distance).sort((a, b) => a.distance - b.distance)[0]?.b; }
@@ -384,10 +454,10 @@ async function init(saved?: Save) {
     updateAim();
     if (nearbyLoot) {
       const { chest, index, position, type } = nearbyLoot;
+      const slotIndex = quickSlotFor(hotbar, type, 1);
+      if (slotIndex < 0) { notify(QUICK_ACCESS_FULL); return; }
       if (!world.collectChest(chest, index)) return;
-      const key = itemKey(type);
-      inventory[key] = (inventory[key] ?? 0) + 1;
-      updateHotbar();
+      addToHotbar(slotIndex, type, 1);
       notify(`Подобрано · ${SPECS[type].label}`);
       audio.play('loot');
       particles.emit('spark', position, 0xffbf62, 14);
@@ -410,7 +480,7 @@ async function init(saved?: Save) {
     const b = aimedBlock?.type === 'helm' ? aimedBlock : nearestEquipment('helm', 2.7);
     if (!b) return;
     const distance = ship.localToWorld(new THREE.Vector3(b.x, b.y + .7, b.z)).distanceTo(soul); if (distance > 4.5) return;
-    mountedHelm = b; hero?.setEnabled(false); state.driving = true; state.anchored = false; state.paused = false; state.active = true; yaw = state.yaw; pitch = -.2; document.body.classList.add('driving'); selectSlot(0); notify('Ты у штурвала. Якорь поднят');
+    mountedHelm = b; hero?.setEnabled(false); state.driving = true; state.anchored = false; state.paused = false; state.active = true; yaw = state.yaw; pitch = -.2; document.body.classList.add('driving'); selectSlot(-1); notify('Ты у штурвала. Якорь поднят');
   }
   function canBoard() {
     if (!hero?.swimming) return false;
@@ -426,60 +496,8 @@ async function init(saved?: Save) {
     soulCamera.reset();
     state.driving = false; yaw = state.yaw; pitch = -.2; document.body.classList.remove('driving');
   }
-  function assignHotbar(type: BlockType, size: BlockSize) {
-    let index = hotbar.findIndex(s => s.type === type && s.size === size);
-    if (index < 0) {
-      index = state.selected || 1;
-      hotbar[index] = { type, size };
-    }
-    selectSlot(index);
-    if (inventoryPanel.open) closeInventory();
-  }
-  function renderInventory() {
-    previousInventorySlots = inventorySlots(inventory, previousInventorySlots);
-    const pageCount = previousInventorySlots.length / INVENTORY_SLOTS;
-    inventoryPage = Math.max(0, Math.min(pageCount - 1, inventoryPage));
-    $('inventoryPages').classList.toggle('hidden', pageCount === 1);
-    $('inventoryPage').textContent = `${inventoryPage + 1} / ${pageCount}`;
-    $<HTMLButtonElement>('inventoryPrev').disabled = inventoryPage === 0;
-    $<HTMLButtonElement>('inventoryNext').disabled = inventoryPage + 1 === pageCount;
-    const cells = previousInventorySlots.slice(inventoryPage * INVENTORY_SLOTS, (inventoryPage + 1) * INVENTORY_SLOTS).map(stack => {
-      if (!stack) {
-        const empty = document.createElement('div');
-        empty.className = 'inventory-cell'; empty.setAttribute('aria-hidden', 'true');
-        return empty;
-      }
-      const cell = document.createElement('button');
-      cell.className = 'inventory-cell occupied';
-      const size = stack.size > 1 ? `${stack.size}×${stack.size}` : '';
-      const label = `${SPECS[stack.type].label}${size ? ' · ' + size : ''} · ${stack.count} шт.`;
-      cell.title = label;
-      cell.setAttribute('aria-label', label);
-      cell.innerHTML = `${icon(stack.type, 'inventory-cell-icon')}<span class="inventory-cell-count">${stack.count}</span>${size ? `<span class="inventory-cell-size">${size}</span>` : ''}`;
-      cell.onclick = () => assignHotbar(stack.type, stack.size);
-      return cell;
-    });
-    $('inventoryGrid').replaceChildren(...cells);
-  }
-  function toggleInventory() {
-    if (inventoryPanel.open) { closeInventory(); return; }
-    if (state.ended) return;
-    inventoryWasPaused = state.paused;
-    inventoryHadMouse = document.pointerLockElement === canvas;
-    state.paused = true; pressed = false; lookDrag = false; keys.clear(); ghost.visible = false;
-    renderInventory(); inventoryPanel.showModal();
-    if (inventoryHadMouse) document.exitPointerLock();
-    updateHUD();
-  }
-  function closeInventory() {
-    inventoryPanel.close();
-    state.paused = inventoryWasPaused;
-    if (inventoryHadMouse && !state.paused) lockMouse();
-    else canvas.focus();
-    updateHUD();
-  }
   function openSettings() {
-    if (settingsPanel.open || inventoryPanel.open || state.ended || blueprint.open) return;
+    if (settingsPanel.open || state.ended || blueprint.open) return;
     $('settingsSaveStatus').textContent = '';
     settingsWasPaused = state.paused;
     settingsHadMouse = document.pointerLockElement === canvas;
@@ -497,7 +515,7 @@ async function init(saved?: Save) {
     updateHUD();
   }
   function openBlueprint() {
-    if (blueprint.open || blueprintLanding > 0 || inventoryPanel.open || settingsPanel.open || state.ended) return;
+    if (blueprint.open || blueprintLanding > 0 || settingsPanel.open || state.ended) return;
     blueprintHadMouse = document.pointerLockElement === canvas;
     blueprintWasPaused = state.paused;
     state.paused = true;
@@ -507,7 +525,7 @@ async function init(saved?: Save) {
     document.body.classList.add('blueprint-open');
     pressed = false; lookDrag = false; keys.clear(); ghost.visible = false;
     const draft = pendingBlueprint;
-    blueprint.enter(new BlueprintDraft(draft?.blocks ?? blocks, draft?.inventory ?? inventory, draft?.nextId ?? nextId));
+    blueprint.enter(new BlueprintDraft(draft?.blocks ?? blocks, draft?.inventory ?? quickStock(hotbar), draft?.nextId ?? nextId));
     pendingBlueprint = undefined;
     if (blueprintHadMouse) document.exitPointerLock();
     canvas.focus();
@@ -524,7 +542,7 @@ async function init(saved?: Save) {
         return hero?.overlapsBlock(ship.localToWorld(new THREE.Vector3(x, y, z)), b.size);
       });
       blocks = edited.blocks;
-      inventory = edited.inventory;
+      hotbar = arrangeQuickSlots(edited.inventory, hotbar).slots;
       nextId = edited.nextId;
       rebuildShip();
       if (overlapsHero && !state.driving) {
@@ -549,11 +567,11 @@ async function init(saved?: Save) {
     const draft = blueprint.progress ?? pendingBlueprint;
     try {
       const snapshot: Save = {
-        version: 6, legacyHull, chests: { ...world.chestProgress }, blocks: blocks.map(b => ({ ...b, cooldown: 0 })), inventory: { ...inventory },
+        version: 7, legacyHull, oldStock: saved?.oldStock, chests: { ...world.chestProgress }, blocks: blocks.map(b => ({ ...b, cooldown: 0 })), quickSlots: hotbar.map(slot => slot ? { ...slot } : null),
         elapsed: state.elapsed, health: state.health, seed: world.seed,
         ship: { x: ship.position.x, y: ship.position.y, z: ship.position.z, yaw: state.yaw },
         soul: { x: position.x, y: position.y, z: position.z, yaw, pitch },
-        wave: combat.wave, nextWave: combat.nextWave, kills: combat.kills, hotbar: hotbar.map(s => ({ ...s })),
+        wave: combat.wave, nextWave: combat.nextWave, kills: combat.kills,
       };
       if (draft) snapshot.blueprint = { blocks: draft.blocks, inventory: draft.inventory, nextId: draft.nextId };
       await storeWorld(snapshot, worldSlot);
@@ -612,15 +630,15 @@ async function init(saved?: Save) {
     healthFill.classList.toggle('danger', hp < 30 || state.elapsed < damageUntil);
     healthFill.classList.toggle('healing', state.elapsed < healUntil);
     const seconds = Math.floor(state.elapsed), minutes = Math.floor(seconds / 60); $('sessionTimer').textContent = `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-    const slot = currentSlot(); $('heldInfo').classList.toggle('hidden', !slot.type || state.driving || state.chart);
-    if (slot.type) { const s = stats(); $('heldName').textContent = `${SPECS[slot.type].label} · ${slot.size}×${slot.size}`; $('heldStats').textContent = `${s.mass.toFixed(1)} т · ${blocks.length} / 200 блоков`; $('placementStatus').textContent = candidate?.error || (candidate ? 'Можно установить' : 'Нужна грань корабля'); $('placementStatus').classList.toggle('invalid', !!candidate?.error); }
-    $('paused').classList.toggle('hidden', !state.paused || !state.active || !!state.ended || inventoryPanel.open || settingsPanel.open || startMenu.open);
+    const slot = currentSlot(); $('heldInfo').classList.toggle('hidden', !slot || state.driving || state.chart);
+    if (slot) { const s = stats(); $('heldName').textContent = `${SPECS[slot.type].label} · ${slot.size}×${slot.size}`; $('heldStats').textContent = `${s.mass.toFixed(1)} т · ${blocks.length} / 200 блоков`; $('placementStatus').textContent = candidate?.error || (candidate ? 'Можно установить' : 'Нужна грань корабля'); $('placementStatus').classList.toggle('invalid', !!candidate?.error); }
+    $('paused').classList.toggle('hidden', !state.paused || !state.active || !!state.ended || settingsPanel.open || startMenu.open);
     let name = '', action = '';
     let item: ItemIcon | undefined;
     if (state.driving) { if (state.grounded) { name = 'На мели'; action = 'Дай задний ход'; } else if (state.anchored) { name = 'Якорь опущен'; action = 'Пробел · поднять якорь'; } }
     else if (state.chart) { item = 'chart'; name = 'Карта ближайших вод'; action = 'E · отойти от стола'; }
     else if (canBoard()) { name = 'Корабль'; action = 'E · подняться на палубу'; }
-    else if (nearbyLoot) { item = nearbyLoot.type; name = SPECS[nearbyLoot.type].label; action = 'E · подобрать'; }
+    else if (nearbyLoot) { item = nearbyLoot.type; name = SPECS[nearbyLoot.type].label; action = quickSlotFor(hotbar, nearbyLoot.type, 1) >= 0 ? 'E · подобрать' : 'Нет свободной ячейки'; }
     else if (nearbyChest) { item = 'cargo'; name = 'Сундук'; action = 'E · открыть'; }
     else if (aimedChart) { item = 'chart'; name = 'Чертёжный стол'; action = 'E · чертёж   N · карта'; }
     else if (aimedBlock?.type === 'torch') { item = 'torch'; name = SPECS.torch.label; action = 'E · снять факел'; }
@@ -632,16 +650,16 @@ async function init(saved?: Save) {
     $('interaction').classList.toggle('hidden', !name || !!state.paused || state.ended); $('interactName').textContent = name; $('interactAction').textContent = action; $('crosshair').classList.toggle('target', !!name);
   }
   function end() { if (state.ended) return; state.ended = true; state.paused = true; state.driving = false; document.exitPointerLock?.(); $('lost').classList.remove('hidden'); $('lostStats').textContent = `${Math.floor(state.elapsed / 60)} мин в море · ${combat.kills} скелетов побеждено`; void deleteWorld(worldSlot).catch(console.error); }
-  function lockMouse() { if (state.ended || inventoryPanel.open || settingsPanel.open || blueprint.open) return; if (!state.active && !saved) notify('WASD · движение   Пробел · прыжок   Tab · инвентарь'); canvas.focus(); audio.unlock(); state.active = true; state.paused = false; try { if (document.pointerLockElement !== canvas) { const result = canvas.requestPointerLock?.(); if (result) void result.catch(() => {}); } } catch { /* Drag look remains available on browsers without pointer lock. */ } updateHUD(); }
+  function lockMouse() { if (state.ended || settingsPanel.open || blueprint.open) return; if (!state.active && !saved) notify('WASD · движение   Пробел · прыжок   1–6 · быстрые ячейки'); canvas.focus(); audio.unlock(); state.active = true; state.paused = false; try { if (document.pointerLockElement !== canvas) { const result = canvas.requestPointerLock?.(); if (result) void result.catch(() => {}); } } catch { /* Drag look remains available on browsers without pointer lock. */ } updateHUD(); }
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
     if (startMenu.open || !state.active) return;
     if (blueprint.open) { blueprint.pointerDown(e); return; }
     if (blueprintLanding > 0) return;
-    if (state.ended || inventoryPanel.open || settingsPanel.open || blueprint.open) return;
+    if (state.ended || settingsPanel.open || blueprint.open) return;
     if (e.button === 0) { const alreadyActive = state.active && !state.paused; lockMouse(); if (alreadyActive) { pressed = true; strike(); } }
     if (e.button === 2) {
-      if (!state.driving && document.pointerLockElement === canvas && currentSlot().type) { updateAim(); dismantle(); }
+      if (!state.driving && document.pointerLockElement === canvas) { updateAim(); dismantle(); }
       else { lookDrag = true; dragX = e.clientX; dragY = e.clientY; }
     }
   });
@@ -660,19 +678,13 @@ async function init(saved?: Save) {
     }
     dragX = e.clientX; dragY = e.clientY;
   });
-  canvas.addEventListener('wheel', e => { e.preventDefault(); if (blueprint.open) { blueprint.wheel(e); return; } if (!state.driving) selectSlot(state.selected + (e.deltaY > 0 ? 1 : -1)); }, { passive: false });
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state.active && !state.ended && !inventoryPanel.open && !settingsPanel.open && !blueprint.open) { state.paused = true; pressed = false; keys.clear(); updateHUD(); } });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); if (blueprint.open) { blueprint.wheel(e); return; } if (!state.driving) selectSlot(THREE.MathUtils.euclideanModulo(state.selected + 1 + (e.deltaY > 0 ? 1 : -1), hotbar.length + 1) - 1); }, { passive: false });
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state.active && !state.ended && !settingsPanel.open && !blueprint.open) { state.paused = true; pressed = false; keys.clear(); updateHUD(); } });
   window.addEventListener('keydown', e => {
     if (startMenu.open || !state.active || settingsPanel.open) return;
     if (blueprint.open) { blueprint.key(e); return; }
     if (blueprintLanding > 0) return;
-    if (e.code === 'KeyB' && !inventoryPanel.open && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) openBlueprint(); return; }
-    if (e.code === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      e.preventDefault();
-      if (!e.repeat) toggleInventory();
-      return;
-    }
-    if (inventoryPanel.open) return;
+    if (e.code === 'KeyB' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) openBlueprint(); return; }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) { keys.add(e.code); return; }
     keys.add(e.code);
@@ -689,9 +701,8 @@ async function init(saved?: Save) {
       }
     }
     if (e.code === 'KeyE') interact();
-    if (/Digit[1-9]/.test(e.code)) selectSlot(Number(e.code.slice(5)) - 1);
+    if (/^Digit[0-6]$/.test(e.code) && !state.driving) selectSlot(Number(e.code.slice(5)) - 1);
     if (e.code === 'KeyQ') { state.rotation = (state.rotation + 1) % 4; notify(['К носу', 'Правый борт', 'К корме', 'Левый борт'][state.rotation]); }
-    if (e.code === 'KeyR' && currentSlot().type && SPECS[currentSlot().type!].scalable) { const slot = currentSlot(); slot.size = slot.size === 1 ? 2 : slot.size === 2 ? 4 : 1; updateHotbar(); }
     if (e.code === 'Space' && !state.paused && !state.ended) {
       if (state.driving) { state.anchored = !state.anchored; notify(state.anchored ? 'Якорь опущен' : 'Якорь поднят'); }
       else if (!state.chart) hero?.jump();
@@ -713,10 +724,6 @@ async function init(saved?: Save) {
     redrawMenuBackdrop = true;
   });
   screenResize.observe(canvas);
-  $('inventoryClose').onclick = closeInventory;
-  $('inventoryPrev').onclick = () => { inventoryPage--; renderInventory(); };
-  $('inventoryNext').onclick = () => { inventoryPage++; renderInventory(); };
-  inventoryPanel.addEventListener('cancel', e => { e.preventDefault(); closeInventory(); });
   settingsOpen.onclick = openSettings;
   $('settingsClose').onclick = closeSettings;
   settingsPanel.addEventListener('cancel', e => { e.preventDefault(); closeSettings(); });
@@ -737,7 +744,6 @@ async function init(saved?: Save) {
       openBlueprint();
     } else lockMouse();
   };
-  $('touchInventory').onclick = () => { if (state.active) toggleInventory(); };
   $('touchBlueprint').onclick = () => { if (state.active) openBlueprint(); };
   $('restartBtn').onclick = async () => {
     try { await deleteWorld(worldSlot); location.reload(); }
@@ -781,7 +787,9 @@ async function init(saved?: Save) {
           if (wasSwimming !== hero?.swimming) particles.emit('spray', new THREE.Vector3(soul.x, .12, soul.z), 0xa7eaff, 19);
           if (pressed) strike();
         }
-        if (anglerfish.update(dt, ship.position, state.yaw)) notify('В глубине зажёгся фонарь удильщика');
+        const attackPhase = anglerfish.attackPhase;
+        if (anglerfish.update(dt, ship.position, state.yaw, biteHull)) notify('В глубине зажёгся фонарь удильщика');
+        else if (attackPhase !== 'windup' && anglerfish.attackPhase === 'windup') notify('Удильщик готовится к рывку');
         combat.tick(dt, state.elapsed, camera);
         repairClock += dt;
         if (repairClock > 2) {
@@ -852,7 +860,7 @@ async function init(saved?: Save) {
     world.surface.setEnvironment(environment);
   }
   requestAnimationFrame(frame);
-  Object.defineProperty(window, 'archipelago', { configurable: true, get: () => ({ mode: 'sandbox', engine: 'Rapier WASM', generationWorker: world.generator.inWorker, physicsRebuilds: physics?.rebuilds, terrainColliders: physics?.terrainColliderCount, elapsed: state.elapsed, paused: state.paused || blueprintLanding > 0, blueprint: blueprint.open, active: state.active, driving: state.driving, anchored: state.anchored, grounded: state.grounded, health: state.health, blocks: blocks.length, inventory: { ...inventory }, ship: { x: ship.position.x, z: ship.position.z, yaw: state.yaw, speed: state.speed, ...stats() }, soul: { x: soul.x, y: soul.y, z: soul.z, yaw, pitch, grounded: hero?.grounded, verticalVelocity: hero?.verticalVelocity }, anglerfish: anglerfish.group.visible, aimed: aimedBlock?.type ?? nearbyLoot?.type ?? (aimedChart ? 'chart' : null), islands: world.islands.size, enemies: combat.enemies.length, wave: combat.wave, kills: combat.kills, graphics: quality.high ? 'high' : 'standard', calls: quality.drawCalls, reflectionCalls: quality.mirrorCalls, triangles: quality.triangles }) });
+  Object.defineProperty(window, 'archipelago', { configurable: true, get: () => ({ mode: 'sandbox', engine: 'Rapier WASM', generationWorker: world.generator.inWorker, physicsRebuilds: physics?.rebuilds, terrainColliders: physics?.terrainColliderCount, elapsed: state.elapsed, paused: state.paused || blueprintLanding > 0, blueprint: blueprint.open, active: state.active, driving: state.driving, anchored: state.anchored, grounded: state.grounded, health: state.health, blocks: blocks.length, quickSlots: hotbar.map(slot => slot ? { ...slot } : null), ship: { x: ship.position.x, z: ship.position.z, yaw: state.yaw, speed: state.speed, ...stats() }, soul: { x: soul.x, y: soul.y, z: soul.z, yaw, pitch, grounded: hero?.grounded, verticalVelocity: hero?.verticalVelocity }, anglerfish: anglerfish.group.visible, aimed: aimedBlock?.type ?? nearbyLoot?.type ?? (aimedChart ? 'chart' : null), islands: world.islands.size, enemies: combat.enemies.length, wave: combat.wave, kills: combat.kills, graphics: quality.high ? 'high' : 'standard', calls: quality.drawCalls, reflectionCalls: quality.mirrorCalls, triangles: quality.triangles }) });
 }
 closeButton.onclick = () => showStartMenu(true);
 $('reopenMenu').onclick = () => showStartMenu();

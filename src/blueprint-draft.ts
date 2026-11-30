@@ -1,4 +1,5 @@
 import { itemKey, placementError, SHIP_MIN_Y, SHIP_MAX_Y, SHIP_LIMIT, shipStats, SPECS, overlaps, adjacent, type Block, type BlockSize, type BlockType, type Inventory } from './core.ts';
+import { QUICK_ACCESS_FULL, QUICK_SLOTS } from './quick-access.ts';
 
 export type Cell = Pick<Block, 'x' | 'y' | 'z'>;
 type Draft = { blocks: Block[]; inventory: Inventory };
@@ -94,6 +95,7 @@ export class BlueprintDraft {
       inventory[key]--;
       list.push({ ...b, id: nextId++, hp: SPECS[b.type].hp * b.size ** 2, cooldown: 0 });
     }
+    if (Object.values(inventory).filter(count => count > 0).length > QUICK_SLOTS) return QUICK_ACCESS_FULL;
     if (shipStats(list).hullArea < 12) return 'Слишком мало корпуса на ватерлинии';
     const visited = new Set([list[0].id]);
     const queue = [list[0]];
