@@ -1,11 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3 } from 'three';
 import type { ShipPhysics } from './physics.ts';
+import { OCEAN_LEVEL } from './lighting.ts';
 
 const CAPSULE_RADIUS = .27;
 const CAPSULE_HALF_HEIGHT = .08;
 const COLLISION_GAP = .025;
 export const HERO_FOOT_OFFSET = CAPSULE_RADIUS + CAPSULE_HALF_HEIGHT + COLLISION_GAP;
+export const HERO_WATER_CONTACT_HEIGHT = OCEAN_LEVEL + CAPSULE_RADIUS + CAPSULE_HALF_HEIGHT;
 
 const GRAVITY = 16;
 const JUMP_SPEED = 7.4;
@@ -19,19 +21,18 @@ export class HeroController {
   private capsule: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
   private enabled = true;
+  private alive = true;
   private jumpTimer = 0;
   private groundTimer = 0;
   private deckPosition?: Vector3;
   verticalVelocity = 0;
   grounded = false;
-  swimming = false;
+  get aboard() { return this.deckPosition !== undefined; }
 
   constructor(
     private physics: ShipPhysics,
     readonly position: Vector3,
-    private rescuePosition: () => Vector3,
-    private onRescue: () => void = () => {},
-    private canSwim = false,
+    private onWaterContact: () => void = () => {},
   ) {
     const world = physics.world;
     // Rapier's character controller sweeps this capsule through the world.
@@ -49,11 +50,7 @@ export class HeroController {
   }
 
   jump() {
-    if (!this.enabled) return;
-    if (this.swimming) {
-      this.swimming = false;
-      this.verticalVelocity = 5.5;
-    } else this.jumpTimer = JUMP_BUFFER;
+    if (this.enabled && this.alive) this.jumpTimer = JUMP_BUFFER;
   }
 
   setEnabled(enabled: boolean) {
@@ -68,14 +65,13 @@ export class HeroController {
     this.capsule.setTranslation(this.position);
     this.verticalVelocity = 0;
     this.grounded = false;
-    this.swimming = false;
     this.jumpTimer = 0;
     this.groundTimer = 0;
     this.deckPosition = undefined;
   }
 
   step(dt: number, direction: Vector3, sprint: boolean) {
-    if (!this.enabled || dt <= 0) return;
+    if (!this.enabled || !this.alive || dt <= 0) return;
     const shipPosition = this.physics.body.translation();
     const q = this.physics.body.rotation();
     const shipRotation = new Quaternion(q.x, q.y, q.z, q.w);
@@ -92,7 +88,11 @@ export class HeroController {
     // Bound each query to prevent a slow render frame from producing a large
     // gravity impulse; the world and ship have already stepped for this frame.
     const count = Math.ceil(dt / (1 / 60));
-    for (let i = 0; i < count; i++) this.move(dt / count, direction, sprint);
+    for (let i = 0; i < count; i++) {
+      if (this.position.y <= HERO_WATER_CONTACT_HEIGHT) { this.dieInWater(); return; }
+      this.move(dt / count, direction, sprint);
+    }
+    if (this.position.y <= HERO_WATER_CONTACT_HEIGHT) { this.dieInWater(); return; }
     this.deckPosition = undefined;
     if (this.grounded) {
       const surface = this.physics.world.castRay(new RAPIER.Ray(this.position, { x: 0, y: -1, z: 0 }), HERO_FOOT_OFFSET + .07, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
@@ -100,10 +100,14 @@ export class HeroController {
         this.deckPosition = this.position.clone().sub(shipPosition).applyQuaternion(shipRotation.invert());
       }
     }
-    if ((!this.canSwim && this.position.y < -.08) || this.position.y < -4) {
-      this.teleport(this.rescuePosition());
-      this.onRescue();
-    }
+  }
+
+  private dieInWater() {
+    this.alive = false;
+    this.grounded = false;
+    this.deckPosition = undefined;
+    this.capsule.setEnabled(false);
+    this.onWaterContact();
   }
 
   private move(dt: number, direction: Vector3, sprint: boolean) {
@@ -119,9 +123,7 @@ export class HeroController {
     this.verticalVelocity = Math.max(-24, this.verticalVelocity - GRAVITY * dt);
 
     const length = Math.hypot(direction.x, direction.z);
-    this.swimming = this.canSwim && !this.grounded && this.position.y < .24 && (this.swimming || this.verticalVelocity <= 0);
-    if (this.swimming) this.verticalVelocity = Math.max(-.8, Math.min(3, (.16 - this.position.y) * 12));
-    const speed = length > 0 ? (this.swimming ? 3.2 : sprint ? RUN_SPEED : WALK_SPEED) * dt / length : 0;
+    const speed = length > 0 ? (sprint ? RUN_SPEED : WALK_SPEED) * dt / length : 0;
     const desired = { x: direction.x * speed, y: this.verticalVelocity * dt, z: direction.z * speed };
     this.controller.computeColliderMovement(this.capsule, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
     const movement = this.controller.computedMovement();
@@ -137,7 +139,7 @@ export class HeroController {
   }
 
   overlapsBlock(center: Vector3, size: number) {
-    if (!this.enabled) return false;
+    if (!this.enabled || !this.alive) return false;
     const block = new RAPIER.Cuboid(size / 2 - .015, .485, size / 2 - .015);
     return this.capsule.shape.intersectsShape(this.position, UPRIGHT, block, center, this.physics.body.rotation());
   }

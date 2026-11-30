@@ -31,6 +31,7 @@ test('chest rolls three times and uses the 70 percent building cutoff for each i
 });
 test('propulsion, weight, buoyancy and rotated movement affect the same ship', () => {
   const initial = starterBlocks(), base = shipStats(initial);
+  assert.ok(Math.abs(base.topSpeed - .8 * 5.5 / Math.sqrt(base.mass / 65)) < 1e-6);
   const sail: Block = { id: 100, x: 0, y: 1, z: 4, size: 1, type: 'sail', hp: SPECS.sail.hp, cooldown: 0, dir: 0 };
   const faster = shipStats([...initial, sail]);
   assert.ok(faster.topSpeed > base.topSpeed);
@@ -64,6 +65,8 @@ test('marine skeleton waves and autonomous towers run without UI commands', () =
   const oldRandom = Math.random; let seed = 42; Math.random = () => { seed = Math.imul(seed, 1664525) + 1013904223 | 0; return (seed >>> 0) / 4294967296; };
   try { combat.rebuildSupport(); const camera = new THREE.PerspectiveCamera(); combat.tick(.1, 110, camera);
     assert.ok(combat.enemies.length > 0 && combat.enemies.every(enemy => enemy.group.getObjectByName('skiff') && enemy.oars.length === 2));
+    assert.ok(Math.abs(combat.enemies.find(enemy => enemy.kind === 'captain')!.speed - 1.14) < 1e-8);
+    assert.ok(combat.enemies.filter(enemy => enemy.kind !== 'captain').every(enemy => enemy.speed >= 1.44 && enemy.speed < 1.92));
     for (let i = 1; i < 800; i++) combat.tick(.1, 110 + i * .1, camera); assert.equal(combat.wave, 1); assert.ok(combat.kills > 0, 'towers should kill approaching enemies automatically'); assert.ok(combat.enemies.length <= 40); } finally { Math.random = oldRandom; }
 });
 

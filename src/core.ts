@@ -71,7 +71,7 @@ export function shipStats(blocks: Block[], cargoWeight = 0) {
   const draft = Math.min(1.6, .12 + mass / Math.max(buoyancy, 1) * .62);
   const moment = blocks.reduce((s, b) => s + blockCenter(b).x * SPECS[b.type].weight * sizeUnits(b.size), 0);
   const heel = Math.max(-.28, Math.min(.28, moment / Math.max(mass, 1) * .085));
-  const topSpeed = Math.min(22, thrust / (Math.sqrt(Math.max(.5, mass / 65)) * (1 + Math.max(0, mass / Math.max(buoyancy, 1) - .55) * 2)));
+  const topSpeed = .8 * Math.min(22, thrust / (Math.sqrt(Math.max(.5, mass / 65)) * (1 + Math.max(0, mass / Math.max(buoyancy, 1) - .55) * 2)));
   // Sail area also sets steering authority. Cap the rate for ships with many sails.
   const turnRate = Math.min(1.6, .25 + sails * .3);
   return { mass, buoyancy, draft, heel, topSpeed, turnRate, sails, hullArea };

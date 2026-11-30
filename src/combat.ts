@@ -54,7 +54,8 @@ export class Combat {
     bar.position.y = kind === 'captain' ? 3.7 : 2.9;
     bar.visible = false;
     group.add(bar);
-    this.enemies.push({ group, rider, oars, hp, maxHp: hp, speed: kind === 'captain' ? .95 : 1.2 + Math.random() * .4,
+    const speed = 1.2 * (kind === 'captain' ? .95 : 1.2 + Math.random() * .4);
+    this.enemies.push({ group, rider, oars, hp, maxHp: hp, speed,
       attack: 0, burn: 0, kind, phase: Math.random() * 6.28, bar });
   }
   private hurt(e: Enemy, damage: number, fire = false) {

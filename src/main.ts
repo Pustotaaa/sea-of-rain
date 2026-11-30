@@ -12,7 +12,7 @@ import { ShipGrid } from './ship-grid.ts';
 import { ShipPhysics, initializePhysics } from './physics.ts';
 import { loadWorld, storeWorld, deleteWorld } from './storage.ts';
 import { GameAudio } from './audio.ts';
-import { HeroController, HERO_FOOT_OFFSET } from './hero.ts';
+import { HeroController, HERO_FOOT_OFFSET, HERO_WATER_CONTACT_HEIGHT } from './hero.ts';
 import { GamePalette, paletteMaterial } from './palette.ts';
 import { MIDNIGHT, sampleDaylight, SceneLighting, WORLD_EXPOSURE } from './lighting.ts';
 import { LocalLighting, TORCH_LIGHT_ANCHOR } from './local-lighting.ts';
@@ -128,6 +128,7 @@ async function init(saved?: Save) {
   let pendingBlueprint = saved?.blueprint;
   let blueprintHadMouse = false, blueprintWasPaused = false, blueprintLanding = 0;
   let saveFailed = false;
+  let hasCheckpoint = !!saved;
   let redrawMenuBackdrop = true;
   let settingsWasPaused = false, settingsHadMouse = false;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(canvas.clientWidth, canvas.clientHeight, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = WORLD_EXPOSURE;
@@ -447,10 +448,6 @@ async function init(saved?: Save) {
   function nearestEquipment(type: BlockType, distance: number) { return blocks.filter(b => b.type === type).map(b => ({ b, distance: ship.localToWorld(new THREE.Vector3(b.x, b.y + .7, b.z)).distanceTo(soul) })).filter(v => v.distance < distance).sort((a, b) => a.distance - b.distance)[0]?.b; }
   function interact() {
     if (state.ended) return; if (state.driving) { leaveHelm(); return; } if (state.chart) { state.chart = false; chartGroup.visible = !!legacyHull; document.body.classList.remove('chart'); yaw = mapYaw; return; }
-    if (canBoard()) {
-      const local = ship.worldToLocal(soul.clone());
-      hero?.teleport(deckPosition(local.x, local.z)); soulCamera.reset(); return;
-    }
     updateAim();
     if (nearbyLoot) {
       const { chest, index, position, type } = nearbyLoot;
@@ -477,18 +474,22 @@ async function init(saved?: Save) {
     }
     if (aimedBlock?.type === 'torch') { dismantle(); return; }
     if (aimedChart || (chartGroup.visible && ship.worldToLocal(soul.clone()).distanceTo(chartGroup.position) < 1.65)) { openBlueprint(); return; }
+    const boarding = shoreBoardingPosition();
+    if (boarding) { hero?.teleport(boarding); soulCamera.reset(); return; }
     const b = aimedBlock?.type === 'helm' ? aimedBlock : nearestEquipment('helm', 2.7);
     if (!b) return;
     const distance = ship.localToWorld(new THREE.Vector3(b.x, b.y + .7, b.z)).distanceTo(soul); if (distance > 4.5) return;
     mountedHelm = b; hero?.setEnabled(false); state.driving = true; state.anchored = false; state.paused = false; state.active = true; yaw = state.yaw; pitch = -.2; document.body.classList.add('driving'); selectSlot(-1); notify('Ты у штурвала. Якорь поднят');
   }
-  function canBoard() {
-    if (!hero?.swimming) return false;
+  function shoreBoardingPosition() {
+    if (!hero?.grounded || hero.aboard) return;
     const local = ship.worldToLocal(soul.clone());
     const { centerX, centerZ, halfWidth, halfLength } = hullBounds;
     const dx = Math.max(0, Math.abs(local.x - centerX) - halfWidth);
     const dz = Math.max(0, Math.abs(local.z - centerZ) - halfLength);
-    return Math.hypot(dx, dz) < 2.2;
+    if (Math.hypot(dx, dz) >= 2.2) return;
+    const deck = deckPosition(local.x, local.z);
+    return Math.abs(deck.y - soul.y) <= 1.5 ? deck : undefined;
   }
   function leaveHelm() {
     const p = deckPosition(mountedHelm?.x, (mountedHelm?.z ?? 3) + 1);
@@ -575,6 +576,7 @@ async function init(saved?: Save) {
       };
       if (draft) snapshot.blueprint = { blocks: draft.blocks, inventory: draft.inventory, nextId: draft.nextId };
       await storeWorld(snapshot, worldSlot);
+      hasCheckpoint = true;
       saveFailed = false;
       if (!silent) notify('Мир сохранён в этом браузере');
       return true;
@@ -637,11 +639,11 @@ async function init(saved?: Save) {
     let item: ItemIcon | undefined;
     if (state.driving) { if (state.grounded) { name = 'На мели'; action = 'Дай задний ход'; } else if (state.anchored) { name = 'Якорь опущен'; action = 'Пробел · поднять якорь'; } }
     else if (state.chart) { item = 'chart'; name = 'Карта ближайших вод'; action = 'E · отойти от стола'; }
-    else if (canBoard()) { name = 'Корабль'; action = 'E · подняться на палубу'; }
     else if (nearbyLoot) { item = nearbyLoot.type; name = SPECS[nearbyLoot.type].label; action = quickSlotFor(hotbar, nearbyLoot.type, 1) >= 0 ? 'E · подобрать' : 'Нет свободной ячейки'; }
     else if (nearbyChest) { item = 'cargo'; name = 'Сундук'; action = 'E · открыть'; }
     else if (aimedChart) { item = 'chart'; name = 'Чертёжный стол'; action = 'E · чертёж   N · карта'; }
     else if (aimedBlock?.type === 'torch') { item = 'torch'; name = SPECS.torch.label; action = 'E · снять факел'; }
+    else if (shoreBoardingPosition()) { name = 'Корабль'; action = 'E · подняться на палубу'; }
     else if (aimedBlock?.type === 'helm') { item = 'helm'; name = SPECS.helm.label; action = 'E · встать за штурвал'; }
     if (interactionItem !== item) {
       interactionItem = item;
@@ -649,7 +651,18 @@ async function init(saved?: Save) {
     }
     $('interaction').classList.toggle('hidden', !name || !!state.paused || state.ended); $('interactName').textContent = name; $('interactAction').textContent = action; $('crosshair').classList.toggle('target', !!name);
   }
-  function end() { if (state.ended) return; state.ended = true; state.paused = true; state.driving = false; document.exitPointerLock?.(); $('lost').classList.remove('hidden'); $('lostStats').textContent = `${Math.floor(state.elapsed / 60)} мин в море · ${combat.kills} скелетов побеждено`; void deleteWorld(worldSlot).catch(console.error); }
+  function end(reason: 'ship' | 'water' = 'ship') {
+    if (state.ended) return;
+    state.ended = true;
+    state.paused = true;
+    state.driving = false;
+    document.exitPointerLock?.();
+    $('lostTitle').textContent = reason === 'water' ? 'Душа коснулась воды.' : '«Странник» ушёл на дно.';
+    $('reloadSaveBtn').classList.toggle('hidden', reason !== 'water' || !hasCheckpoint);
+    $('lost').classList.remove('hidden');
+    $('lostStats').textContent = `${Math.floor(state.elapsed / 60)} мин в море · ${combat.kills} скелетов побеждено`;
+    if (reason === 'ship') void deleteWorld(worldSlot).catch(console.error);
+  }
   function lockMouse() { if (state.ended || settingsPanel.open || blueprint.open) return; if (!state.active && !saved) notify('WASD · движение   Пробел · прыжок   1–6 · быстрые ячейки'); canvas.focus(); audio.unlock(); state.active = true; state.paused = false; try { if (document.pointerLockElement !== canvas) { const result = canvas.requestPointerLock?.(); if (result) void result.catch(() => {}); } } catch { /* Drag look remains available on browsers without pointer lock. */ } updateHUD(); }
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
@@ -745,6 +758,7 @@ async function init(saved?: Save) {
     } else lockMouse();
   };
   $('touchBlueprint').onclick = () => { if (state.active) openBlueprint(); };
+  $('reloadSaveBtn').onclick = () => location.reload();
   $('restartBtn').onclick = async () => {
     try { await deleteWorld(worldSlot); location.reload(); }
     catch { $('lostStats').textContent = 'Не удалось сбросить сохранение в браузере. Попробуй ещё раз.'; }
@@ -756,10 +770,8 @@ async function init(saved?: Save) {
   for (const island of world.islands.values()) physics.addIsland(island);
   world.onAdded = island => physics!.addIsland(island); world.onRemoved = island => physics!.removeIsland(island);
   rebuildShip(); physics.sync(ship);
-  if (!saved) soul.copy(deckPosition());
-  hero = new HeroController(physics, soul, deckPosition, () => {
-    soulCamera.reset(); notify('Душа вернулась на палубу');
-  }, true);
+  if (!saved || soul.y <= HERO_WATER_CONTACT_HEIGHT) soul.copy(deckPosition());
+  hero = new HeroController(physics, soul, () => end('water'));
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('debug')) void import('./debug.ts').then(module => { debug = module.createDebug(renderer, physics!, quality); });
   updateHand(); updateCamera(.1); updateAim(); drawChart(); updateHUD();
   world.stream(ship.position, soul);
@@ -782,9 +794,8 @@ async function init(saved?: Save) {
             if (keys.has('KeyD') || keys.has('ArrowRight')) direction.add(right);
             if (keys.has('KeyA') || keys.has('ArrowLeft')) direction.sub(right);
           }
-          const wasSwimming = hero?.swimming;
           hero?.step(dt, direction, keys.has('ShiftLeft') || keys.has('ShiftRight'));
-          if (wasSwimming !== hero?.swimming) particles.emit('spray', new THREE.Vector3(soul.x, .12, soul.z), 0xa7eaff, 19);
+          if (state.ended) { debug?.end(); return; }
           if (pressed) strike();
         }
         const attackPhase = anglerfish.attackPhase;
@@ -821,7 +832,7 @@ async function init(saved?: Save) {
           particles.emit('spray', stern, 0xb2ebff, 5);
           const wind = ship.localToWorld(new THREE.Vector3((Math.random() - .5) * 5, 2.3, -3));
           particles.emit('wind', wind, 0xadc9ff, 3, new THREE.Vector3(0, .02, 2.1).applyQuaternion(ship.quaternion));
-        } else if (hero?.swimming) particles.emit('spray', new THREE.Vector3(soul.x, .06, soul.z), 0x9fd6f2, 2);
+        }
       }
       particles.update(dt);
       for (const [id, group] of blockVisuals) {
