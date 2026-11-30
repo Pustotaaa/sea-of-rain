@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171e38"><meta name="description" content="Архипелаг — морская песочница. Добывай ресурсы, создавай блоки и собирай собственный корабль в открытом мире."><title>Архипелаг — открытое море</title></head><body>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171e38"><meta name="description" content="Архипелаг — морская песочница. Исследуй острова, открывай сундуки и улучшай корабль."><title>Архипелаг — открытое море</title></head><body>
 <svg class="world-filters" width="0" height="0" aria-hidden="true" focusable="false"><defs><filter id="worldGamma" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feComponentTransfer id="gammaChannels"><feFuncR type="gamma" amplitude="1" exponent="1" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="1" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="1" offset="0"/></feComponentTransfer></filter>
 <filter id="itemPalette" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
   <feColorMatrix in="SourceGraphic" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -9 9 0 0 -.05" result="coolMask"/>
@@ -14,7 +14,7 @@
 <div class="health" aria-label="Здоровье корабля"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v14M12 4L5 14h7M15 8l5 6h-5M2 18h20l-4 4H6z"/></svg><div class="health-meter"><div id="healthFill"></div></div><span id="healthValue">100%</span></div>
 <div class="time"><div class="sun-dial"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M22 24A10 10 0 0 1 12 7a10.3 10.3 0 1 0 10 17Z"/><path d="M22 8v6m-3-3h6"/></svg></div><div><span>Ночь</span><b id="sessionTimer">00:00</b></div></div>
 <button id="settingsOpen" type="button" class="settings-trigger" aria-label="Настройки" aria-haspopup="dialog" aria-controls="settingsPanel" title="Настройки"><svg viewBox="0 0 24 26" aria-hidden="true"><path d="M10 2h4l.6 2.7 1.4.6 2.4-1.5 2.8 2.8-1.5 2.4.6 1.4 2.7.6v4l-2.7.6-.6 1.4 1.5 2.4-2.8 2.8-2.4-1.5-1.4.6-.6 2.7h-4l-.6-2.7-1.4-.6-2.4 1.5-2.8-2.8 1.5-2.4-.6-1.4L1 15v-4l2.7-.6.6-1.4L2.8 6.6l2.8-2.8L8 5.3l1.4-.6z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-<div id="interaction" class="interaction hidden"><div class="interaction-heading"><span id="interactIcon"></span><span id="interactName"></span></div><small id="interactAction"></small><div id="nodeMeter" class="node-meter hidden"><div></div></div></div>
+<div id="interaction" class="interaction hidden"><div class="interaction-heading"><span id="interactIcon"></span><span id="interactName"></span></div><small id="interactAction"></small></div>
 <div id="heldInfo" class="held-info hidden"><b id="heldName"></b><span id="heldStats"></span><small id="placementStatus"></small></div>
 <nav class="touch-menu" aria-label="Меню игры">
   <button id="touchInventory" type="button" class="secondary" aria-haspopup="dialog">Инвентарь</button>
@@ -101,64 +101,8 @@
     <h1 id="inventoryTitle">Инвентарь</h1>
     <button id="inventoryClose" class="close-button" aria-label="Закрыть инвентарь" autofocus>×</button>
   </header>
-  <div id="inventoryGrid" class="inventory-grid" aria-label="Предметы и ресурсы"></div>
-  <footer class="inventory-footer"><button id="inventoryCraft" type="button" class="secondary" aria-haspopup="dialog">Крафт</button><span>Выбери блок, чтобы взять его в руку</span><span id="inventoryPages" class="hidden"><button id="inventoryPrev" class="secondary" aria-label="Предыдущая страница">‹</button> <span id="inventoryPage"></span> <button id="inventoryNext" class="secondary" aria-label="Следующая страница">›</button></span><span class="inventory-key"><kbd>Tab</kbd> Закрыть</span></footer>
-</dialog>
-<dialog id="station" class="station" aria-labelledby="stationTitle">
-  <header class="station-heading">
-    <div class="station-brand">
-      <span id="stationIcon" aria-hidden="true"></span>
-      <h1 id="stationTitle">Верстак</h1>
-    </div>
-    <button id="stationClose" class="close-button" aria-label="Закрыть" autofocus>×</button>
-  </header>
-  <nav id="stationViews" class="station-views" aria-label="Разделы станции">
-    <button type="button" data-station-view="catalog" aria-controls="stationCatalog" aria-pressed="true">Каталог</button>
-    <button type="button" data-station-view="recipe" aria-controls="recipeDetail" aria-pressed="false">Рецепт</button>
-    <button type="button" data-station-view="stock" aria-controls="stationStock" aria-pressed="false">Запасы</button>
-  </nav>
-  <div class="station-content">
-    <aside class="station-sidebar" aria-label="Ресурсы">
-      <div id="stationStock" class="station-storage">
-        <section class="storage-panel" aria-labelledby="cargoTitle">
-          <h2 id="cargoTitle">Ресурсы в трюме</h2>
-          <div id="resourceList" class="resource-list"></div>
-          <div class="capacity"><span id="cargoCapacity"></span><progress id="cargoMeter" aria-label="Заполнение трюма"></progress></div>
-        </section>
-        <section class="storage-panel" aria-labelledby="backpackTitle">
-          <h2 id="backpackTitle">Рюкзак</h2>
-          <div id="backpackList" class="resource-list"></div>
-          <div class="capacity"><span id="backpackCapacity"></span><progress id="backpackMeter" max="30" aria-label="Заполнение рюкзака"></progress></div>
-          <button id="transferBtn" class="secondary">Переложить в трюм</button>
-        </section>
-        <p id="cargoFeedback" class="station-feedback" role="status"></p>
-      </div>
-    </aside>
-    <div id="stationCatalog" class="station-main">
-      <div class="catalog-heading">
-        <h2 id="catalogTitle">Рецепты</h2>
-        <label id="recipeSearchField" class="recipe-search">
-          <span class="search-glass" aria-hidden="true"></span>
-          <input id="recipeSearch" type="search" placeholder="Поиск рецепта…" aria-label="Поиск рецепта">
-        </label>
-      </div>
-      <div id="recipeList" class="recipe-list" aria-label="Рецепты"></div>
-      <div id="inventoryList" class="inventory-list hidden"></div>
-    </div>
-    <section id="recipeDetail" class="recipe-detail" aria-label="Выбранный рецепт">
-      <div id="recipeDetails"></div>
-      <div id="sizeControls" class="size-controls" role="group" aria-label="Размер основания">
-        <span>Размер основания</span>
-        <div><button type="button" data-size="1">1×1</button><button type="button" data-size="2">2×2</button><button type="button" data-size="4">4×4</button></div>
-      </div>
-      <div id="recipeIngredients"></div>
-      <div id="recipeActions" class="recipe-actions">
-        <button id="craftRecipe" type="button" class="craft-btn">Создать</button>
-        <button id="takeRecipe" type="button" class="secondary">В руку</button>
-        <p id="stationFeedback" class="station-feedback" role="status"></p>
-      </div>
-    </section>
-  </div>
+  <div id="inventoryGrid" class="inventory-grid" aria-label="Предметы"></div>
+  <footer class="inventory-footer"><span>Выбери блок, чтобы взять его в руку</span><span id="inventoryPages" class="hidden"><button id="inventoryPrev" class="secondary" aria-label="Предыдущая страница">‹</button> <span id="inventoryPage"></span> <button id="inventoryNext" class="secondary" aria-label="Следующая страница">›</button></span><span class="inventory-key"><kbd>Tab</kbd> Закрыть</span></footer>
 </dialog>
 <section id="lost" class="lost hidden"><div class="eyebrow">МОРЕ ПОМНИТ КАЖДОГО</div><h1>«Странник» ушёл на дно.</h1><p id="lostStats"></p><button id="restartBtn">Новый корабль</button></section>
 <div id="loading"><svg viewBox="0 0 40 40"><path d="M20 4v25M20 7L8 25h12M23 13l9 12h-9M6 29h29l-5 6H11z"/></svg><span>АРХИПЕЛАГ</span><small>Море без границ.</small></div><script type="module" src="/src/main.ts"></script></body></html>

@@ -15,7 +15,7 @@ function setup(dir = 0) {
   const bar = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
   enemy.add(bar);
   scene.add(enemy);
-  combat.enemies.push({ group: enemy, hp: 100, maxHp: 100, speed: 0, attack: 0, burn: 0, kind: 'normal', phase: 0, bar });
+  combat.enemies.push({ group: enemy, rider: enemy, oars: [], hp: 100, maxHp: 100, speed: 0, attack: 0, burn: 0, kind: 'normal', phase: 0, bar });
   const targetAt = (degrees: number) => {
     const yaw = THREE.MathUtils.degToRad(degrees);
     enemy.position.set(-Math.sin(yaw) * 10, .1, -Math.cos(yaw) * 10);

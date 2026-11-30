@@ -1,20 +1,12 @@
 import blockData from './data/blocks.json';
-import recipeData from './data/recipes.json';
 import synergyData from './data/synergies.json';
 
-export type Resource = 'log' | 'plank' | 'stone' | 'ore' | 'metal' | 'crystal';
-export type Resources = Record<Resource, number>;
-export const RESOURCE_NAMES: Record<Resource, string> = { log: 'Древесина', plank: 'Доски', stone: 'Камень', ore: 'Руда', metal: 'Металл', crystal: 'Кристаллы' };
-export const emptyResources = (): Resources => ({ log: 0, plank: 0, stone: 0, ore: 0, metal: 0, crystal: 0 });
-export const totalResources = (r: Resources) => Object.values(r).reduce((a, b) => a + b, 0);
 export type BlockType = 'wood' | 'stone' | 'armor' | 'turret' | 'ballista' | 'tesla' | 'flame' | 'catapult' | 'amplifier' | 'repair' | 'furnace' | 'float' | 'sail' | 'propeller' | 'helm' | 'workbench' | 'cargo' | 'torch' | 'stairs';
 export type BlockSize = 1 | 2 | 4;
-export const retiredModules = new Set<BlockType>(['furnace', 'propeller', 'float']);
-export const craftableBlocks = ['wood', 'stone', 'armor', 'stairs', 'sail', 'helm'] as const;
+export const retiredModules = new Set<BlockType>(['furnace', 'propeller', 'float', 'workbench', 'cargo']);
 export type Block = { id: number; x: number; y: number; z: number; type: BlockType; size: BlockSize; dir: number; hp: number; cooldown: number };
-export type BlockSpec = { label: string; description: string; color: number; weight: number; hp: number; cost: Partial<Resources>; weapon?: boolean; range?: number; damage?: number; rate?: number; scalable?: boolean; atlasTile?: number };
-export const SPECS = Object.fromEntries(Object.entries(blockData).map(([id, data]) => [id, { ...data, cost: recipeData.blocks[id as BlockType] }])) as Record<BlockType, BlockSpec>;
-export const CONVERSIONS = recipeData.conversions as { id: string; station: BlockType; label: string; description: string; input: Partial<Resources>; output: { resource: Resource; amount: number } }[];
+export type BlockSpec = { label: string; description: string; color: number; weight: number; hp: number; weapon?: boolean; range?: number; damage?: number; rate?: number; scalable?: boolean; atlasTile?: number };
+export const SPECS = blockData as Record<BlockType, BlockSpec>;
 export const SYNERGY_RULES = synergyData as { source: BlockType; effect: 'fireRate' | 'fire' | 'repair'; amount: number; stackLimit: number }[];
 export type Inventory = Record<string, number>;
 export const itemKey = (type: BlockType, size: BlockSize = 1) => `${type}:${size}`;
@@ -66,17 +58,6 @@ export function placementError(list: Block[], b: Pick<Block, 'x' | 'y' | 'z' | '
   return '';
 }
 export function sizeUnits(size: BlockSize) { return size * size; }
-export function craftCost(type: BlockType, size: BlockSize): Partial<Resources> { return Object.fromEntries(Object.entries(SPECS[type].cost).map(([k, v]) => [k, v * sizeUnits(size)])); }
-export function pay(resources: Resources, cost: Partial<Resources>) {
-  if (Object.entries(cost).some(([k, v]) => !Number.isFinite(v) || v! < 0 || !Number.isFinite(resources[k as Resource]) || resources[k as Resource] < v!)) return false;
-  for (const [k, v] of Object.entries(cost)) resources[k as Resource] -= v!;
-  return true;
-}
-export function addResource(resources: Resources, kind: Resource, amount: number, capacity: number) { const accepted = Math.max(0, Math.min(amount, capacity - totalResources(resources))); resources[kind] += accepted; return accepted; }
-export function transferResources(from: Resources, to: Resources, capacity: number) { let moved = 0; for (const k of Object.keys(from) as Resource[]) { const accepted = addResource(to, k, from[k], capacity); from[k] -= accepted; moved += accepted; } return moved; }
-export function shipCargoCapacity(blocks: readonly Block[]) {
-  return Math.max(1, blocks.filter(block => block.type === 'cargo').length) * 400;
-}
 export function shipStats(blocks: Block[], cargoWeight = 0) {
   const mass = blocks.reduce((s, b) => s + SPECS[b.type].weight * sizeUnits(b.size), 0) + cargoWeight * .025;
   const hullArea = blocks.filter(b => b.y === 0).reduce((s, b) => s + sizeUnits(b.size), 0);

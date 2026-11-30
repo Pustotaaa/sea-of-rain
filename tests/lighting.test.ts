@@ -66,16 +66,12 @@ test('torch light moves with the deck and uses a ten metre cutoff', () => {
   expect(lights.radiance[0].length()).toBe(0);
 });
 
-test('a depleted crystal source stops illuminating its island', async () => {
+test('decorative island crystals still provide local light', async () => {
   const scene = new THREE.Scene(), world = new OceanWorld(scene);
   await world.ready;
-  const crystal = world.nodes.find(node => node.kind === 'crystal')!;
-  expect(world.crystalLights()).toContain(crystal.lightPosition);
+  const sources = world.crystalLights();
+  expect(sources.length).toBeGreaterThan(0);
   const lights = new LocalLighting(scene);
-  lights.update(crystal.position, [], world.crystalLights(), 0);
+  lights.update(sources[0], [], sources, 0);
   expect(lights.positions.some(position => position.w === 13)).toBe(true);
-  crystal.amount = 0;
-  world.record(crystal);
-  expect(crystal.group.visible).toBe(false);
-  expect(world.crystalLights()).not.toContain(crystal.lightPosition);
 });

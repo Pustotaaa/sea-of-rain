@@ -39,7 +39,7 @@ test('neighboring terrain chunks do not add internal boundary faces', () => {
 });
 test('worker payloads are deterministic, transferable and much smaller than isolated cubes', () => {
   const a = generateIsland(0, 0, 724), b = generateIsland(0, 0, 724);
-  assert.deepEqual(a.heights, b.heights); assert.deepEqual(a.nodes, b.nodes); assert.ok(a.chunks.length <= 4);
+  assert.deepEqual(a.heights, b.heights); assert.deepEqual(a.scenery, b.scenery); assert.ok(a.chunks.length <= 4);
   const triangles = a.chunks.reduce((sum, c) => sum + c.mesh.indices.length / 3, 0); assert.ok(triangles < a.voxelCount * 6);
   const transferred = structuredClone(a, { transfer: islandTransfers(a) }); assert.ok(transferred.chunks[0].mesh.positions.byteLength > 0); assert.equal(a.chunks[0].mesh.positions.byteLength, 0);
 });

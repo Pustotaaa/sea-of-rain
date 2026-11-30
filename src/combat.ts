@@ -4,8 +4,9 @@ import { cubeGeo, mat, skeleton, line } from './models.ts';
 import { disposeObject } from './world.ts';
 import { ShipGrid } from './ship-grid.ts';
 import { sceneColors } from './palette.ts';
+import { skiff } from './skiff.ts';
 
-type Enemy = { group: THREE.Group; hp: number; maxHp: number; speed: number; attack: number; burn: number; kind: string; phase: number; bar: THREE.Mesh };
+type Enemy = { group: THREE.Group; rider: THREE.Group; oars: THREE.Group[]; hp: number; maxHp: number; speed: number; attack: number; burn: number; kind: string; phase: number; bar: THREE.Mesh };
 type AimTarget = { enemy: Enemy; point: THREE.Vector3 };
 type WeaponAim = { yaw: number; target?: Enemy };
 type Shot = { mesh: THREE.Mesh; start: THREE.Vector3; target: Enemy; progress: number; duration: number; damage: number; fire: boolean; aoe: boolean };
@@ -25,7 +26,7 @@ export class Combat {
   private readonly sight = new THREE.Ray();
   private readonly bounds = new THREE.Box3();
   private readonly intercept = new THREE.Vector3();
-  constructor(private scene: THREE.Scene, private ship: THREE.Group, private getBlocks: () => Block[], private damageShip: (damage: number, block: Block) => void, private loot: (position: THREE.Vector3) => void, private notify: (message: string) => void, private onShot: (type: BlockType) => void = () => {}) {}
+  constructor(private scene: THREE.Scene, private ship: THREE.Group, private getBlocks: () => Block[], private damageShip: (damage: number, block: Block) => void, private onDefeat: (position: THREE.Vector3) => void, private notify: (message: string) => void, private onShot: (type: BlockType) => void = () => {}) {}
   rebuildSupport(grid?: ShipGrid) {
     const source = grid ?? new ShipGrid();
     if (!grid) source.rebuild(this.getBlocks());
@@ -38,14 +39,27 @@ export class Combat {
     for (let i = 0; i < count; i++) { if (this.fragments.length >= 200) this.scene.remove(this.fragments.shift()!.mesh); const m = new THREE.Mesh(cubeGeo, mat(color)); m.position.copy(position); m.scale.setScalar(.06 + Math.random() * .14); this.scene.add(m); this.fragments.push({ mesh: m, velocity: new THREE.Vector3((Math.random() - .5) * 4, 2 + Math.random() * 3, (Math.random() - .5) * 4), life: .7 + Math.random() }); }
   }
   private spawn(kind: string) {
-    if (this.enemies.length >= 40) return; const g = skeleton(kind), a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 8; g.position.set(this.ship.position.x + Math.sin(a) * r, .1, this.ship.position.z + Math.cos(a) * r); this.scene.add(g);
+    if (this.enemies.length >= 40) return;
+    const group = new THREE.Group();
+    const { hull, oars } = skiff(kind === 'captain');
+    const rider = skeleton(kind);
+    rider.position.y = .39;
+    group.add(hull, rider);
+    const angle = Math.random() * Math.PI * 2, distance = 28 + Math.random() * 8;
+    group.position.set(this.ship.position.x + Math.sin(angle) * distance, .03, this.ship.position.z + Math.cos(angle) * distance);
+    group.rotation.y = angle;
+    this.scene.add(group);
     const hp = kind === 'captain' ? 230 : kind === 'diver' ? 125 : 75;
-    const bar = new THREE.Mesh(new THREE.PlaneGeometry(.8, .045), new THREE.MeshBasicMaterial({ color: sceneColors.danger, side: THREE.DoubleSide })); bar.position.y = kind === 'captain' ? 3.3 : 2.5; bar.visible = false; g.add(bar);
-    this.enemies.push({ group: g, hp, maxHp: hp, speed: kind === 'captain' ? .95 : 1.2 + Math.random() * .4, attack: 0, burn: 0, kind, phase: Math.random() * 6.28, bar });
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(.8, .045), new THREE.MeshBasicMaterial({ color: sceneColors.danger, side: THREE.DoubleSide }));
+    bar.position.y = kind === 'captain' ? 3.7 : 2.9;
+    bar.visible = false;
+    group.add(bar);
+    this.enemies.push({ group, rider, oars, hp, maxHp: hp, speed: kind === 'captain' ? .95 : 1.2 + Math.random() * .4,
+      attack: 0, burn: 0, kind, phase: Math.random() * 6.28, bar });
   }
   private hurt(e: Enemy, damage: number, fire = false) {
     if (e.hp <= 0) return; e.hp -= damage; e.bar.visible = true; if (fire) e.burn = 3;
-    if (e.hp <= 0) { this.debris(e.group.position.clone().add(new THREE.Vector3(0, 1, 0)), sceneColors.enemy.getHex(), 12); this.loot(e.group.position.clone()); disposeObject(e.group); this.kills++; }
+    if (e.hp <= 0) { this.debris(e.group.position.clone().add(new THREE.Vector3(0, 1, 0)), sceneColors.enemy.getHex(), 12); this.onDefeat(e.group.position.clone()); disposeObject(e.group); this.kills++; }
   }
   soulAttack(ray: THREE.Raycaster, soul = ray.ray.origin) {
     const hits = ray.intersectObjects(this.enemies.map(e => e.group), true).filter(h => h.point.distanceTo(soul) <= 9); if (!hits.length) return false;
@@ -82,7 +96,7 @@ export class Combat {
     return target;
   }
   tick(dt: number, elapsed: number, camera: THREE.Camera) {
-    if (elapsed >= this.nextWave) { this.wave++; const n = Math.min(5 + this.wave * 2, 22); for (let i = 0; i < n; i++) this.spawn(i % 7 === 6 ? 'captain' : i % 4 === 3 ? 'diver' : 'normal'); this.nextWave = elapsed + 145; this.notify(`Из глубин поднимаются морские скелеты · волна ${this.wave}`); }
+    if (elapsed >= this.nextWave) { this.wave++; const n = Math.min(5 + this.wave * 2, 22); for (let i = 0; i < n; i++) this.spawn(i % 7 === 6 ? 'captain' : i % 4 === 3 ? 'diver' : 'normal'); this.nextWave = elapsed + 145; this.notify(`Подходят лодки скелетов · волна ${this.wave}`); }
     const blocks = this.getBlocks(); this.ship.updateWorldMatrix(true, true);
     const candidates = this.enemies.map(enemy => ({
       enemy, point: this.ship.worldToLocal(enemy.group.position.clone().add(new THREE.Vector3(0, 1, 0))),
@@ -122,11 +136,28 @@ export class Combat {
       const pos = e.group.position, delta = this.ship.position.clone().sub(pos); delta.y = 0;
       const local = this.ship.worldToLocal(pos.clone()); let nearest: Block | undefined, nearestDistance = Infinity;
       for (const b of blocks) { const c = blockCenter(b), d = Math.hypot(c.x - local.x, c.z - local.z); if (d < nearestDistance) { nearest = b; nearestDistance = d; } }
-      if (nearestDistance > 1.4) { pos.addScaledVector(delta.normalize(), e.speed * dt); pos.y = .1 + Math.sin(elapsed * 3 + e.phase) * .07; }
-      else if (nearest) { e.attack -= dt; if (e.attack <= 0) { this.damageShip(e.kind === 'captain' ? 18 : 6, nearest); e.attack = 1.5; } }
-      e.group.rotation.y = Math.atan2(-delta.x, -delta.z);
-      for (const name of ['legL', 'legR', 'armL', 'armR']) { const limb = e.group.getObjectByName(name); if (limb) limb.rotation.x = Math.sin(elapsed * 5 + e.phase + (name.endsWith('L') ? 0 : Math.PI)) * .35; }
-      e.bar.quaternion.copy(camera.quaternion); e.bar.scale.x = Math.max(0, e.hp / e.maxHp); (e.bar.material as THREE.MeshBasicMaterial).color.copy(sceneColors.danger);
+      const rowing = nearestDistance > 1.75;
+      if (rowing) pos.addScaledVector(delta.normalize(), e.speed * dt);
+      else if (nearest) {
+        e.attack -= dt;
+        if (e.attack <= 0) { this.damageShip(e.kind === 'captain' ? 18 : 6, nearest); e.attack = 1.5; }
+      }
+      const stroke = elapsed * 3.5 + e.phase;
+      pos.y = .03 + Math.sin(elapsed * 2.2 + e.phase) * .08;
+      e.group.rotation.set(Math.sin(elapsed * 1.6 + e.phase) * .065,
+        Math.atan2(-delta.x, -delta.z), Math.cos(elapsed * 2.2 + e.phase) * .085, 'YXZ');
+      e.oars.forEach((oar, index) => {
+        const side = index === 0 ? -1 : 1;
+        oar.rotation.y = rowing ? side * Math.sin(stroke) * .42 : 0;
+        oar.rotation.z = rowing ? side * Math.cos(stroke) * .22 : 0;
+      });
+      for (const name of ['armL', 'armR']) {
+        const arm = e.rider.getObjectByName(name);
+        if (arm) arm.rotation.x = rowing ? -.48 + Math.sin(stroke) * .31 : -Math.max(0, e.attack - 1.1) * 2.4;
+      }
+      e.bar.quaternion.copy(e.group.quaternion).invert().multiply(camera.quaternion);
+      e.bar.scale.x = Math.max(0, e.hp / e.maxHp);
+      (e.bar.material as THREE.MeshBasicMaterial).color.copy(sceneColors.danger);
       if (pos.distanceTo(this.ship.position) > 150) { e.hp = 0; disposeObject(e.group); }
     }
     this.enemies = this.enemies.filter(e => e.hp > 0);
