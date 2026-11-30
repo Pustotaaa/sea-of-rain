@@ -688,3 +688,195 @@ body.station-open #hud { visibility: hidden; }
   #stationFeedback { flex: 1 0 100%; text-align: left; }
   #stationFeedback:empty { display: none; }
 }
+
+.station-views, .touch-menu { display: none; }
+
+@media (max-width: 720px), (max-height: 480px) and (max-width: 1000px) {
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --screen-gap: .5rem;
+  }
+
+  .station[open] {
+    position: fixed;
+    inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    width: auto;
+    height: auto;
+    margin: var(--screen-gap);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .station-views {
+    display: flex;
+    gap: .35rem;
+    padding: .35rem .5rem;
+    border-bottom: 1px solid var(--ui-border);
+    background: var(--ui-well);
+  }
+  .station-views button {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    color: #e1e8f5;
+    background: var(--ui-control);
+    font-size: .875rem;
+  }
+  .station-views button[aria-pressed="true"] {
+    border-color: var(--ui-gold);
+    color: var(--ui-gold-bright);
+    background: var(--ui-selected);
+  }
+  .station.cargo-view [data-station-view="recipe"] { display: none; }
+  .station-content, .station.cargo-view .station-content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+    overflow: hidden;
+  }
+  .station-content > .station-sidebar,
+  .station-content > .station-main,
+  .station-content > .recipe-detail {
+    min-height: 0;
+  }
+  .station-content > .station-main,
+  .station-content > .recipe-detail,
+  .station[data-view="stock"] .station-sidebar {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .station[data-view="stock"] .station-sidebar { display: block; }
+  .station:not([data-view="catalog"]) .station-main,
+  .station:not([data-view="recipe"]) .recipe-detail,
+  .station:not([data-view="stock"]) .station-storage,
+  .station:not([data-view="catalog"]) .recipe-tabs,
+  .station[data-view="stock"] .recipe-tabs,
+  .station[data-view="recipe"] .station-sidebar {
+    display: none;
+  }
+  .station[data-view="catalog"] .station-content {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .station.cargo-view[data-view="catalog"] .station-content {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .recipe-tabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding: 2px 2px 5px;
+    scrollbar-width: thin;
+  }
+  .recipe-tabs button {
+    flex: none;
+    min-height: 44px;
+    white-space: nowrap;
+    padding-inline: .45rem;
+  }
+  .station-storage {
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    align-items: start;
+  }
+  .station-heading, .station-footer { gap: .35rem .55rem; }
+  .station-footer p { display: none; }
+  .station-footer .secondary, .station .close-button, .recipe-actions button,
+  .size-controls button, #transferBtn, .recipe-search input {
+    min-height: 44px;
+  }
+  .recipe-search input { font-size: 1rem; }
+  .recipe-search { width: min(100%, 17rem); }
+  .recipe-actions { position: sticky; bottom: 0; padding: .4rem 0 .1rem; background: #0c1525; }
+  .recipe-preview { height: clamp(7rem, 22dvh, 11rem); }
+  .detail-preview-icon { --icon-size: clamp(6rem, 20dvh, 10rem); }
+  .recipe-grid { grid-template-columns: repeat(auto-fill, minmax(5.15rem, 1fr)); }
+  #stationFeedback { text-align: left; min-width: 0; }
+  #stationFeedback:empty { display: none; }
+  .inventory-list .secondary { min-height: 44px; }
+
+  .start-menu, .inventory-panel, .settings-panel {
+    max-width: calc(100% - var(--safe-left) - var(--safe-right) - 1rem);
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 1rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .inventory-panel { width: min(36rem, 100%); }
+  .inventory-grid { grid-template-columns: repeat(auto-fit, minmax(min(46px, 100%), 1fr)); }
+  .inventory-footer { flex-wrap: wrap; gap: .5rem; }
+  #inventoryPages { display: inline-flex; align-items: center; gap: .35rem; }
+  #inventoryPages button, .inventory-panel .close-button, .settings-panel .close-button,
+  .settings-panel button, .start-menu button { min-height: 44px; }
+  .gamma-row input { min-height: 30px; }
+
+  #world { width: 100%; height: 100dvh; }
+  .hotbar {
+    width: max-content;
+    max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--screen-gap));
+    bottom: calc(var(--safe-bottom) + var(--screen-gap));
+    overflow: auto hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    padding: 4px;
+  }
+  .hotbar .slot { flex: 0 0 44px; height: 44px; }
+  .slot-icon { --icon-size: 1.8rem; }
+  .health { top: calc(var(--safe-top) + var(--screen-gap)); left: calc(var(--safe-left) + var(--screen-gap)); bottom: auto; gap: .35rem; }
+  .health-meter { width: clamp(1.6rem, 12vw, 5rem); }
+  .health svg { width: 1.1rem; height: 1.1rem; }
+  .time { top: calc(var(--safe-top) + var(--screen-gap)); right: calc(var(--safe-right) + 3.55rem); gap: .3rem; padding: .28rem .36rem; }
+  .time b { margin: .1rem 0 0; }
+  .sun-dial { width: 1.65rem; height: 1.65rem; }
+  .sun-dial svg { width: 1.25rem; height: 1.25rem; }
+  .settings-trigger { top: calc(var(--safe-top) + var(--screen-gap)); right: calc(var(--safe-right) + var(--screen-gap)); width: 44px; height: 44px; }
+  .held-info {
+    max-width: min(60vw, 14rem);
+    right: calc(var(--safe-right) + var(--screen-gap));
+    bottom: calc(var(--safe-bottom) + 4.15rem);
+  }
+  .interaction { width: min(75vw, 18rem); }
+  .notification { top: calc(var(--safe-top) + 6rem); width: min(88vw, 25rem); }
+  .blueprint { padding: calc(var(--safe-top) + var(--screen-gap)) calc(var(--safe-right) + var(--screen-gap)) calc(var(--safe-bottom) + var(--screen-gap)) calc(var(--safe-left) + var(--screen-gap)); gap: .4rem; }
+  .blueprint-tools, .blueprint-views {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    pointer-events: auto;
+    scrollbar-width: thin;
+  }
+  .blueprint-tools { width: max-content; }
+  .blueprint-tools > *, .blueprint-views > * { flex: none; white-space: nowrap; }
+  .blueprint-footer { width: min(100%, 30rem); padding: .3rem; }
+  .blueprint button, .blueprint select { min-height: 44px; }
+  .blueprint-camera-help { display: none; }
+}
+@media (pointer: coarse) and (max-width: 1000px) {
+  .touch-menu {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 3.5rem);
+    right: calc(env(safe-area-inset-right, 0px) + .5rem);
+    display: flex;
+    gap: .3rem;
+    pointer-events: auto;
+  }
+  .touch-menu button { min-height: 44px; padding: .45rem .65rem; }
+  .inventory-key { display: none; }
+}
+@media (pointer: coarse) and (min-width: 721px) and (min-height: 481px) {
+  .touch-menu { top: 8.25rem; right: 35px; }
+}
+@media (max-height: 480px) and (max-width: 1000px) {
+  .station-heading .naval-crest, .station-rail, .station-heading p { display: none; }
+  .station-heading .close-button { margin-left: auto; }
+  .station-footer { padding-block: .25rem; }
+  .start-menu .naval-crest { width: 3.25rem; font-size: 1.9rem; margin-bottom: .5rem; }
+  .start-menu h1 { margin-bottom: .65rem; }
+  .start-menu { padding-block: .75rem; }
+  .blueprint-footer { flex-wrap: nowrap; justify-content: space-between; gap: .25rem; width: 100%; }
+  .blueprint-views { min-width: 0; }
+  .blueprint-slice { flex: none; flex-wrap: nowrap; }
+  #blueprintStatus { position: absolute; bottom: calc(var(--safe-bottom) + 3.8rem); left: 0; width: 100%; }
+}

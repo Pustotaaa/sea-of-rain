@@ -93,6 +93,8 @@ async function init(saved?: Save) {
   const canvas = $<HTMLCanvasElement>('world');
   const inventoryPanel = $<HTMLDialogElement>('inventoryPanel');
   const stationPanel = $<HTMLDialogElement>('station');
+  const compactStation = matchMedia('(max-width: 720px), (max-height: 480px) and (max-width: 1000px)');
+  const stationViews = $('stationViews');
   const recipeSearch = $<HTMLInputElement>('recipeSearch');
   let recipeCategory = 'all';
   let selectedRecipe: Recipe | undefined;
@@ -112,13 +114,13 @@ async function init(saved?: Save) {
   let previousInventorySlots: (InventoryStack | null)[] = [];
   let inventoryWasPaused = false, inventoryHadMouse = false;
   let settingsWasPaused = false, settingsHadMouse = false;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = WORLD_EXPOSURE;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(canvas.clientWidth, canvas.clientHeight, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = WORLD_EXPOSURE;
   const scene = new THREE.Scene();
   const lighting = new SceneLighting(scene);
   const localLighting = new LocalLighting(scene);
   const night = sampleDaylight(MIDNIGHT, lighting.frame);
   const daylight = palette.update(night.daylight);
-  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .065, 90); camera.rotation.order = 'YXZ'; scene.add(camera);
+  const camera = new THREE.PerspectiveCamera(70, canvas.clientWidth / Math.max(1, canvas.clientHeight), .065, 90); camera.rotation.order = 'YXZ'; scene.add(camera);
   const quality = new RenderQuality(renderer, scene, camera);
   const graphicsButton = $<HTMLButtonElement>('graphicsQuality');
   graphicsButton.disabled = !quality.supportsEffects;
@@ -256,7 +258,8 @@ async function init(saved?: Save) {
     else { const tool = new THREE.Group(); box(tool, 0, 0, 0, .055, .42, .055, 0x867a97); box(tool, .02, .2, 0, .34, .065, .07, 0xc5bad4); const light = ball(tool, .15, .2, 0, .07, 0xd2c5e4); light.material = new THREE.MeshStandardMaterial({ color: 0xd2c5e4, emissive: 0x9581b1, emissiveIntensity: .7 }); tool.rotation.z = -.4; hand.add(tool); }
   }
   function updateHotbar() {
-    const root = $('hotbar'); root.innerHTML = '';
+    const root = $('hotbar'), scrollLeft = root.scrollLeft;
+    root.replaceChildren();
     hotbar.forEach((slot, i) => {
       const button = document.createElement('button'), count = slot.type ? inventory[itemKey(slot.type, slot.size)] ?? 0 : 0;
       const empty = !!slot.type && count <= 0;
@@ -268,6 +271,7 @@ async function init(saved?: Save) {
       if (slot.type && !empty) button.innerHTML += `<span class="slot-count">${count}</span>${slot.size > 1 ? `<span class="slot-size">${slot.size}×${slot.size}</span>` : ''}`;
       button.onclick = () => selectSlot(i); root.append(button);
     });
+    root.scrollLeft = scrollLeft;
   }
   function selectSlot(i: number) { state.selected = (i + hotbar.length) % hotbar.length; updateHotbar(); updateHand(); }
   function nodeName(n: ResourceNode) { return n.kind === 'log' ? 'Пальма' : n.kind === 'stone' ? 'Каменная глыба' : n.kind === 'ore' ? 'Рудная жила' : 'Кристаллы эфира'; }
@@ -380,7 +384,14 @@ async function init(saved?: Save) {
     recipeSearch.value = '';
     $('stationFeedback').textContent = '';
     renderStation();
+    selectStationView('catalog');
     stationPanel.showModal();
+  }
+  function selectStationView(view: string) {
+    stationPanel.dataset.view = view;
+    stationViews.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.stationView === view));
+    });
   }
   function closeStation() {
     state.station = null;
@@ -548,6 +559,7 @@ async function init(saved?: Save) {
     const details = $('recipeDetails');
     const ingredients = $('recipeIngredients');
     actions.hidden = !recipe;
+    stationViews.querySelector<HTMLButtonElement>('[data-station-view="recipe"]')!.disabled = !recipe;
     sizeControls.hidden = !recipe || !('type' in recipe) || !SPECS[recipe.type].scalable;
     if (!recipe) {
       details.innerHTML = '<p class="catalog-empty">Выбери рецепт из каталога.</p>';
@@ -667,7 +679,10 @@ async function init(saved?: Save) {
           selectedRecipe = recipe;
           $('stationFeedback').textContent = '';
           renderRecipeDetails();
-          if (matchMedia('(max-width: 720px)').matches) $('recipeDetail').scrollIntoView({ block: 'nearest' });
+          if (compactStation.matches) {
+            selectStationView('recipe');
+            stationViews.querySelector<HTMLButtonElement>('[data-station-view="recipe"]')!.focus();
+          }
         };
         grid.append(tile);
       }
@@ -695,6 +710,7 @@ async function init(saved?: Save) {
     if (!station) return;
     const cargoView = station.type === 'cargo', furnace = station.type === 'furnace';
     stationPanel.classList.toggle('cargo-view', cargoView);
+    stationViews.querySelector<HTMLButtonElement>('[data-station-view="catalog"]')!.textContent = cargoView ? 'Блоки' : 'Каталог';
     $('stationTitle').textContent = SPECS[station.type].label;
     $('stationTag').textContent = cargoView ? 'Хранение на борту' : furnace ? 'Переработка руды' : 'Судостроение · Крафт · Сборка';
     $('catalogTitle').textContent = cargoView ? 'Готовые блоки' : 'Каталог рецептов';
@@ -861,7 +877,14 @@ async function init(saved?: Save) {
   window.addEventListener('blur', () => { keys.clear(); pressed = false; lookDrag = false; if (state.active && !state.station && !state.ended) state.paused = true; checkpointSession(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkpointSession(); });
   window.addEventListener('pagehide', checkpointSession);
-  window.addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); quality.resize(); redrawMenuBackdrop = true; });
+  const screenResize = new ResizeObserver(() => {
+    camera.aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    camera.updateProjectionMatrix();
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    quality.resize();
+    redrawMenuBackdrop = true;
+  });
+  screenResize.observe(canvas);
   $('inventoryClose').onclick = closeInventory;
   $('inventoryPrev').onclick = () => { inventoryPage--; renderInventory(); };
   $('inventoryNext').onclick = () => { inventoryPage++; renderInventory(); };
@@ -888,7 +911,12 @@ async function init(saved?: Save) {
   };
   $('stationClose').onclick = closeStation;
   stationPanel.addEventListener('cancel', event => { event.preventDefault(); closeStation(); });
+  stationViews.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
+    button.onclick = () => selectStationView(button.dataset.stationView!);
+  });
   $('stationInventory').onclick = toggleInventory;
+  $('touchInventory').onclick = () => { if (state.active) toggleInventory(); };
+  $('touchBlueprint').onclick = () => { if (state.active) openBlueprint(); };
   $('saveBtn').onclick = async () => {
     $('stationFeedback').textContent = await saveWorld(true) ? 'Мир сохранён' : 'Не удалось сохранить мир';
   };
