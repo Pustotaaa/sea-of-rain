@@ -9,8 +9,7 @@ test('the starter uses only unit blocks on two levels and keeps its equipment', 
   const blocks = starterBlocks();
   assert.ok(blocks.every(block => block.size === 1));
   assert.deepEqual([...new Set(blocks.map(block => block.y))], [0, 1]);
-  for (const type of ['helm', 'workbench', 'furnace', 'cargo', 'sail']) assert.ok(blocks.some(b => b.type === type));
-  assert.equal(blocks.filter(b => b.type === 'torch').length, 2);
+  assert.deepEqual(blocks.filter(b => b.type !== 'wood').map(b => b.type).sort(), ['helm', 'sail']);
   assert.equal(new Set(blocks.map(b => `${b.x},${b.y},${b.z}`)).size, blocks.length);
 });
 test('large construction respects footprint, adjacency and grid limits', () => {
@@ -39,12 +38,14 @@ test('full cargo and backpack never destroy unaccepted resources', () => {
 });
 test('propulsion, weight, buoyancy and rotated movement affect the same ship', () => {
   const initial = starterBlocks(), base = shipStats(initial);
-  const prop: Block = { id: 100, x: 0, y: 1, z: 4, size: 1, type: 'propeller', hp: 200, cooldown: 0, dir: 0 };
-  assert.ok(shipStats([...initial, prop]).topSpeed > base.topSpeed);
-  const armor: Block = { ...prop, type: 'armor', size: 4 };
+  const sail: Block = { id: 100, x: 0, y: 1, z: 4, size: 1, type: 'sail', hp: SPECS.sail.hp, cooldown: 0, dir: 0 };
+  const faster = shipStats([...initial, sail]);
+  assert.ok(faster.topSpeed > base.topSpeed);
+  assert.ok(faster.turnRate > base.turnRate);
+  const armor: Block = { ...sail, type: 'armor', size: 4 };
   assert.ok(shipStats([...initial, armor]).draft > base.draft);
   assert.ok(shipStats(initial.filter(b => b.type !== 'sail')).topSpeed === 0);
-  assert.ok(shipStats([...initial, { ...prop, type: 'float' }]).buoyancy > base.buoyancy);
+  assert.ok(shipStats([...initial, { ...sail, type: 'float' }]).buoyancy > base.buoyancy);
   const world = horizontalLocalToWorld(0, -5, Math.PI / 2, 100, 200); assert.ok(Math.abs(world.x - 95) < .001); assert.ok(Math.abs(world.z - 200) < .001);
 });
 test('island streaming retains exhausted veins and deterministic terrain after unloading', async () => {
@@ -63,7 +64,43 @@ test('island streaming retains exhausted veins and deterministic terrain after u
 });
 test('marine skeleton waves and autonomous towers run without UI commands', () => {
   const scene = new THREE.Scene(), ship = new THREE.Group(); scene.add(ship); const blocks = starterBlocks();
+  for (const block of blocks) if (block.y === 1 && block.z === -3 && (block.x === -3 || block.x === 2)) {
+    block.type = 'turret';
+    block.hp = SPECS.turret.hp;
+    block.dir = block.x < 0 ? 3 : 1;
+  }
   const combat = new Combat(scene, ship, () => blocks, () => {}, () => {}, () => {});
   const oldRandom = Math.random; let seed = 42; Math.random = () => { seed = Math.imul(seed, 1664525) + 1013904223 | 0; return (seed >>> 0) / 4294967296; };
   try { combat.rebuildSupport(); const camera = new THREE.PerspectiveCamera(); for (let i = 0; i < 800; i++) combat.tick(.1, 110 + i * .1, camera); assert.equal(combat.wave, 1); assert.ok(combat.kills > 0, 'towers should kill approaching enemies automatically'); assert.ok(combat.enemies.length <= 40); } finally { Math.random = oldRandom; }
+});
+
+test('island chest gives one block and preserves the unclaimed reward across reloads', async () => {
+  const world = new OceanWorld(new THREE.Scene());
+  await world.ready;
+  const chest = world.islands.get('0,0')?.chest;
+  assert.ok(chest);
+  assert.equal(chest.available, true);
+  assert.equal(world.collectChest(chest), false);
+  assert.equal(world.openChest(chest), true);
+  assert.equal(world.openChest(chest), false);
+  assert.equal(chest.reward.visible, true);
+  chest.tick(.25);
+  assert.ok(chest.reward.position.y > 1);
+  assert.equal(world.collectChest(chest), false);
+
+  const reloaded = new OceanWorld(new THREE.Scene(), world.seed, {}, { ...world.chestProgress });
+  await reloaded.ready;
+  const pending = reloaded.islands.get('0,0')?.chest;
+  assert.ok(pending);
+  assert.equal(pending.type, chest.type);
+  assert.equal(pending.ready, true);
+  assert.equal(reloaded.collectChest(pending), true);
+  assert.equal(reloaded.collectChest(pending), false);
+
+  const collected = new OceanWorld(new THREE.Scene(), world.seed, {}, { ...reloaded.chestProgress });
+  await collected.ready;
+  const empty = collected.islands.get('0,0')?.chest;
+  assert.ok(empty);
+  assert.equal(empty.available, false);
+  assert.equal(empty.reward.visible, false);
 });

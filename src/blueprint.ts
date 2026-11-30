@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blockCenter, itemKey, SHIP_MIN_Y, SHIP_MAX_Y, SHIP_LIMIT, SPECS, type Block, type BlockType, type BlockSize } from './core.ts';
+import { blockCenter, itemKey, SHIP_MIN_Y, SHIP_MAX_Y, SHIP_LIMIT, SPECS, retiredModules, type Block, type BlockType, type BlockSize } from './core.ts';
 import { BlueprintDraft, blockRegion, type Cell } from './blueprint-draft.ts';
 import { equipment, hullDetails } from './equipment.ts';
 import { createWeapon, cubeGeo } from './models.ts';
@@ -70,7 +70,7 @@ export class Blueprint {
     this.ghost.add(this.preview, new THREE.LineSegments(cubeEdges, ghostLine));
     this.marks.add(this.ghost, this.selection, this.direction);
 
-    this.piece.replaceChildren(...Object.entries(SPECS).map(([type, spec]) => new Option(spec.label, type)));
+    this.piece.replaceChildren(...Object.entries(SPECS).filter(([type]) => !retiredModules.has(type as BlockType)).map(([type, spec]) => new Option(spec.label, type)));
     this.piece.value = 'wood';
     this.piece.onchange = () => { if (!SPECS[this.type].scalable) this.size = 1; this.tool = 'build'; this.refresh(); };
     this.controls.querySelectorAll<HTMLButtonElement>('[data-blueprint]').forEach(button => {

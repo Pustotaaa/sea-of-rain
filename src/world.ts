@@ -6,9 +6,10 @@ import { type IslandData } from './island-generator.ts';
 import { terrainMaterial } from './atlas.ts';
 import { paletteGlow, paletteMaterial } from './palette.ts';
 import { OceanSurface } from './water.ts';
+import { IslandChest, type ChestProgress } from './island-chest.ts';
 
 export type ResourceNode = { id: string; group: THREE.Group; kind: Resource; amount: number; maxAmount: number; hp: number; maxHp: number; position: THREE.Vector3; lightPosition?: THREE.Vector3; islandKey: string };
-export type Island = { key: string; group: THREE.Group; center: THREE.Vector3; radius: number; heights: Map<string, number>; nodes: ResourceNode[]; biome: string; chunks: IslandData['chunks']; voxelCount: number };
+export type Island = { key: string; group: THREE.Group; center: THREE.Vector3; radius: number; heights: Map<string, number>; nodes: ResourceNode[]; chest?: IslandChest; biome: string; chunks: IslandData['chunks']; voxelCount: number };
 export function disposeObject(root: THREE.Object3D) {
   const geo = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
   root.traverse(o => { if (o instanceof THREE.Mesh || o instanceof THREE.Line) { if (o.geometry !== cubeGeo && o.geometry !== sphereGeo && o.geometry !== rockGeo && o.geometry !== rodGeo) geo.add(o.geometry); const meshMaterials = Array.isArray(o.material) ? o.material : [o.material]; for (const m of meshMaterials) if (!sharedMaterial(m)) materials.add(m); if (o instanceof THREE.InstancedMesh) o.dispose(); } });
@@ -24,12 +25,23 @@ export class OceanWorld {
   error?: Error;
   private pending: { x: number; z: number }[] = []; private lastCell = ''; private loading = new Map<string, Promise<void>>();
   private viewShip = new THREE.Vector3(); private viewSoul = new THREE.Vector3(); private haveView = false;
-  constructor(scene: THREE.Scene, public seed = 724, depleted: Record<string, number> = {}) {
+  constructor(scene: THREE.Scene, public seed = 724, depleted: Record<string, number> = {}, readonly chestProgress: ChestProgress = {}) {
     this.depleted = depleted; scene.add(this.root);
     this.surface = new OceanSurface(scene);
     this.ready = this.request(0, 0);
   }
   get nodes() { return [...this.islands.values()].flatMap(i => i.nodes).filter(n => n.amount > 0); }
+  get chests() { return [...this.islands.values()].flatMap(island => island.chest ? [island.chest] : []); }
+  openChest(chest: IslandChest) {
+    if (!chest.open()) return false;
+    this.chestProgress[chest.id] = 1;
+    return true;
+  }
+  collectChest(chest: IslandChest) {
+    if (!chest.collect()) return false;
+    this.chestProgress[chest.id] = 2;
+    return true;
+  }
   crystalLights() {
     const sources: THREE.Vector3[] = [];
     for (const island of this.islands.values()) for (const node of island.nodes) {
@@ -80,6 +92,10 @@ export class OceanWorld {
     }
     const shrubs: Voxel[] = data.shrubs.map(s => ({ ...s, sx: .4, sy: .24, sz: .45, atlasTile: 3 })); batch(group, shrubs);
     if (data.ruin) { const ancient = new THREE.Group(); ruin(ancient, ...data.ruin); packCubes(ancient); group.add(ancient); }
+    if (data.chest) {
+      island.chest = new IslandChest(data.key, data.chest, center, this.chestProgress[data.key] ?? 0);
+      group.add(island.chest.group);
+    }
     this.onAdded?.(island);
   }
 }

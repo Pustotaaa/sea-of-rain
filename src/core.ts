@@ -9,6 +9,8 @@ export const emptyResources = (): Resources => ({ log: 0, plank: 0, stone: 0, or
 export const totalResources = (r: Resources) => Object.values(r).reduce((a, b) => a + b, 0);
 export type BlockType = 'wood' | 'stone' | 'armor' | 'turret' | 'ballista' | 'tesla' | 'flame' | 'catapult' | 'amplifier' | 'repair' | 'furnace' | 'float' | 'sail' | 'propeller' | 'helm' | 'workbench' | 'cargo' | 'torch' | 'stairs';
 export type BlockSize = 1 | 2 | 4;
+export const retiredModules = new Set<BlockType>(['furnace', 'propeller', 'float']);
+export const craftableBlocks = ['wood', 'stone', 'armor', 'stairs', 'sail', 'helm'] as const;
 export type Block = { id: number; x: number; y: number; z: number; type: BlockType; size: BlockSize; dir: number; hp: number; cooldown: number };
 export type BlockSpec = { label: string; description: string; color: number; weight: number; hp: number; cost: Partial<Resources>; weapon?: boolean; range?: number; damage?: number; rate?: number; scalable?: boolean; atlasTile?: number };
 export const SPECS = Object.fromEntries(Object.entries(blockData).map(([id, data]) => [id, { ...data, cost: recipeData.blocks[id as BlockType] }])) as Record<BlockType, BlockSpec>;
@@ -30,18 +32,12 @@ export function starterBlocks(): Block[] {
     for (let x = -halfWidth; x < halfWidth; x++) {
       add('wood', x, 0, z);
       const atSide = x === -halfWidth || x === halfWidth - 1;
-      if (atSide && z === -3) add('turret', x, 1, z, x < 0 ? 3 : 1);
-      else if (atSide || z === -5) add('wood', x, 1, z);
+      if (atSide || z === -5) add('wood', x, 1, z);
     }
   }
 
   add('helm', 0, 1, -2);
   add('sail', -1, 1, -3);
-  add('workbench', -2, 1, 0);
-  add('furnace', 1, 1, 0);
-  add('cargo', 1, 1, 3);
-  add('torch', -2, 1, 4);
-  add('torch', 1, 1, 4);
   return blocks;
 }
 export function addStarterTorches(blocks: Block[], firstId: number, deep: boolean) {
@@ -78,18 +74,23 @@ export function pay(resources: Resources, cost: Partial<Resources>) {
 }
 export function addResource(resources: Resources, kind: Resource, amount: number, capacity: number) { const accepted = Math.max(0, Math.min(amount, capacity - totalResources(resources))); resources[kind] += accepted; return accepted; }
 export function transferResources(from: Resources, to: Resources, capacity: number) { let moved = 0; for (const k of Object.keys(from) as Resource[]) { const accepted = addResource(to, k, from[k], capacity); from[k] -= accepted; moved += accepted; } return moved; }
+export function shipCargoCapacity(blocks: readonly Block[]) {
+  return Math.max(1, blocks.filter(block => block.type === 'cargo').length) * 400;
+}
 export function shipStats(blocks: Block[], cargoWeight = 0) {
   const mass = blocks.reduce((s, b) => s + SPECS[b.type].weight * sizeUnits(b.size), 0) + cargoWeight * .025;
   const hullArea = blocks.filter(b => b.y === 0).reduce((s, b) => s + sizeUnits(b.size), 0);
   const submergedArea = blocks.filter(b => b.y < 0).reduce((s, b) => s + sizeUnits(b.size), 0);
   const buoyancy = hullArea * 3.6 + submergedArea * .8 + blocks.filter(b => b.type === 'float').reduce((s, b) => s + 18 * sizeUnits(b.size), 0);
-  const sails = blocks.filter(b => b.type === 'sail').length, propellers = blocks.filter(b => b.type === 'propeller').length;
-  const thrust = sails * (5.5 + Math.min(3.6, submergedArea * .036)) + propellers * 8;
+  const sails = blocks.filter(b => b.type === 'sail').length;
+  const thrust = sails * (5.5 + Math.min(3.6, submergedArea * .036));
   const draft = Math.min(1.6, .12 + mass / Math.max(buoyancy, 1) * .62);
   const moment = blocks.reduce((s, b) => s + blockCenter(b).x * SPECS[b.type].weight * sizeUnits(b.size), 0);
   const heel = Math.max(-.28, Math.min(.28, moment / Math.max(mass, 1) * .085));
   const topSpeed = Math.min(22, thrust / (Math.sqrt(Math.max(.5, mass / 65)) * (1 + Math.max(0, mass / Math.max(buoyancy, 1) - .55) * 2)));
-  return { mass, buoyancy, draft, heel, topSpeed, sails, propellers, hullArea };
+  // Sail area also sets steering authority. Cap the rate for ships with many sails.
+  const turnRate = Math.min(1.6, .25 + sails * .3);
+  return { mass, buoyancy, draft, heel, topSpeed, turnRate, sails, hullArea };
 }
 export function horizontalLocalToWorld(x: number, z: number, yaw: number, px: number, pz: number) { return { x: px + Math.cos(yaw) * x + Math.sin(yaw) * z, z: pz - Math.sin(yaw) * x + Math.cos(yaw) * z }; }
 export function hashCell(x: number, z: number, seed = 724) { let h = Math.imul(x ^ seed, 374761393) ^ Math.imul(z, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return (h ^ h >>> 16) >>> 0; }

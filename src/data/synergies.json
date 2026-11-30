@@ -6,12 +6,6 @@
     "stackLimit": 2
   },
   {
-    "source": "furnace",
-    "effect": "fire",
-    "amount": 1,
-    "stackLimit": 1
-  },
-  {
     "source": "repair",
     "effect": "repair",
     "amount": 20,

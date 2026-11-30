@@ -1,13 +1,13 @@
 {
   "blocks": {
     "wood": {
-      "plank": 3
+      "plank": 1
     },
     "stone": {
-      "stone": 4
+      "stone": 2
     },
     "armor": {
-      "metal": 4
+      "metal": 2
     },
     "turret": {
       "plank": 5,
@@ -49,16 +49,14 @@
       "plank": 5
     },
     "sail": {
-      "plank": 10,
-      "crystal": 1
+      "plank": 5
     },
     "propeller": {
       "metal": 8,
       "plank": 4
     },
     "helm": {
-      "plank": 6,
-      "metal": 2
+      "plank": 3
     },
     "workbench": {
       "plank": 8,
@@ -68,7 +66,9 @@
       "plank": 7,
       "metal": 1
     },
-    "stairs": { "plank": 3 },
+    "stairs": {
+      "plank": 2
+    },
     "torch": {
       "log": 1,
       "metal": 1
@@ -90,30 +90,15 @@
     },
     {
       "id": "metal",
-      "station": "furnace",
+      "station": "workbench",
       "label": "Металл",
-      "description": "Переплавить руду с древесиной.",
+      "description": "Обработать руду.",
       "input": {
-        "ore": 2,
-        "log": 1
+        "ore": 2
       },
       "output": {
         "resource": "metal",
         "amount": 1
-      }
-    },
-    {
-      "id": "metal-batch",
-      "station": "furnace",
-      "label": "Металл",
-      "description": "Переплавить большую партию руды.",
-      "input": {
-        "ore": 20,
-        "log": 10
-      },
-      "output": {
-        "resource": "metal",
-        "amount": 10
       }
     }
   ]

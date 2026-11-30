@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { SHIP_LIMIT, SHIP_MIN_Y, SHIP_MAX_Y, SPECS, RESOURCE_NAMES, emptyResources, emptyInventory, starterBlocks, addStarterTorches, blockCenter, placementError, craftCost, pay, addResource, transferResources, totalResources, shipStats, itemKey, type Block, type BlockType, type BlockSize, type Resources, type Resource, type Inventory } from './core.ts';
+import { SHIP_LIMIT, SHIP_MIN_Y, SHIP_MAX_Y, SPECS, RESOURCE_NAMES, emptyResources, emptyInventory, starterBlocks, addStarterTorches, blockCenter, placementError, craftCost, pay, addResource, transferResources, totalResources, shipStats, shipCargoCapacity, retiredModules, itemKey, type Block, type BlockType, type BlockSize, type Resources, type Resource, type Inventory } from './core.ts';
 import { box, ball, mat, batch, createWeapon, cubeGeo, packCubes, type Voxel } from './models.ts';
 import { equipment, hullDetails } from './equipment.ts';
 import { OceanWorld, disposeObject, type ResourceNode } from './world.ts';
@@ -24,6 +24,9 @@ import { Blueprint } from './blueprint.ts';
 import { BlueprintDraft } from './blueprint-draft.ts';
 import type { HullBounds } from './water.ts';
 
+import { SeaParticles } from './particles.ts';
+import type { ChestProgress, IslandChest } from './island-chest.ts';
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const startMenu = $<HTMLDialogElement>('startMenu');
 const startButton = $<HTMLButtonElement>('startGame');
@@ -34,7 +37,7 @@ const worldSlot = new URLSearchParams(location.search).get('ship') === 'new' ? '
 const resourceColors: Record<Resource, number> = { log: 0xad8954, plank: 0xc1a273, stone: 0x9790a1, ore: 0x7d839b, metal: 0xbbb2c8, crystal: 0x98a5d8 };
 type HotSlot = { type: BlockType | null; size: BlockSize };
 type DraftSave = { blocks: Block[]; inventory: Inventory; nextId: number };
-type Save = { version: 2 | 3 | 4; legacyHull?: 'deep' | 'shallow'; blocks: Block[]; inventory: Inventory; cargo: Resources; backpack: Resources; elapsed: number; health: number; seed: number; depleted: Record<string, number>; ship: { x: number; y?: number; z: number; yaw: number }; soul: { x: number; y: number; z: number; yaw: number; pitch: number }; wave: number; nextWave: number; kills: number; hotbar: HotSlot[]; blueprint?: DraftSave };
+type Save = { version: 2 | 3 | 4 | 5; chests?: ChestProgress; legacyHull?: 'deep' | 'shallow'; blocks: Block[]; inventory: Inventory; cargo: Resources; backpack: Resources; elapsed: number; health: number; seed: number; depleted: Record<string, number>; ship: { x: number; y?: number; z: number; yaw: number }; soul: { x: number; y: number; z: number; yaw: number; pitch: number }; wave: number; nextWave: number; kills: number; hotbar: HotSlot[]; blueprint?: DraftSave };
 function validBlocks(blocks: Block[]) {
   return Array.isArray(blocks) && blocks.length <= SHIP_LIMIT && blocks.every(b =>
     b && Object.hasOwn(SPECS, b.type) && [1, 2, 4].includes(b.size) &&
@@ -45,7 +48,7 @@ function validBlocks(blocks: Block[]) {
 async function readSave(): Promise<Save | undefined> {
   try {
     const saved = await loadWorld<Save>(worldSlot);
-    if (!saved || (saved.version !== 2 && saved.version !== 3 && saved.version !== 4) || !validBlocks(saved.blocks) || !Number.isFinite(saved.health) || saved.health <= 0) return;
+    if (!saved || (saved.version !== 2 && saved.version !== 3 && saved.version !== 4 && saved.version !== 5) || !validBlocks(saved.blocks) || !Number.isFinite(saved.health) || saved.health <= 0) return;
     for (const resources of [saved.cargo, saved.backpack]) if (!resources || Object.keys(emptyResources()).some(k => !Number.isFinite(resources[k as Resource]) || resources[k as Resource] < 0)) return;
     if (![saved.ship.x, saved.ship.z, saved.ship.yaw, saved.soul.x, saved.soul.y, saved.soul.z, saved.elapsed].every(Number.isFinite)) return;
     const draft = saved.blueprint;
@@ -59,6 +62,25 @@ async function readSave(): Promise<Save | undefined> {
         addStarterTorches(saved.blueprint.blocks, firstId, deep);
         saved.blueprint.nextId = firstId + 2;
       }
+    }
+    if (saved.version < 5) {
+      const migrate = (layout: Block[], stock: Inventory) => {
+        for (const block of layout) if (retiredModules.has(block.type)) {
+          const condition = block.hp / SPECS[block.type].hp;
+          block.type = 'wood';
+          block.hp = Math.max(1, SPECS.wood.hp * condition);
+          block.dir = 0;
+        }
+        for (const type of retiredModules) {
+          const key = itemKey(type);
+          stock[itemKey('wood')] = (stock[itemKey('wood')] ?? 0) + (stock[key] ?? 0);
+          delete stock[key];
+        }
+      };
+      migrate(saved.blocks, saved.inventory ??= emptyInventory());
+      if (saved.blueprint) migrate(saved.blueprint.blocks, saved.blueprint.inventory);
+      if (saved.hotbar) saved.hotbar = saved.hotbar.map(slot =>
+        slot.type && retiredModules.has(slot.type) ? { type: 'wood', size: 1 } : slot);
     }
     return saved;
   } catch { return undefined; }
@@ -76,7 +98,7 @@ async function init(saved?: Save) {
   await initializePhysics();
   let blocks = saved?.blocks ?? starterBlocks(), inventory = saved?.inventory ?? emptyInventory();
   let nextId = Math.max(saved?.blueprint?.nextId ?? 1, Math.max(0, ...blocks.map(b => b.id)) + 1);
-  const legacyHull = saved && (saved.version === 4 ? saved.legacyHull
+  const legacyHull = saved && (saved.version >= 4 ? saved.legacyHull
     : blocks.some(b => b.y < 0) ? 'deep' : 'shallow');
   const deepStarter = legacyHull === 'deep';
   const grid = new ShipGrid(); grid.rebuild(blocks); let physics: ShipPhysics | undefined; let hero: HeroController | undefined; let cachedStatsKey = ''; let cachedStats = shipStats(blocks);
@@ -85,12 +107,11 @@ async function init(saved?: Save) {
   const audio = new GameAudio(); let debug: ReturnType<typeof import('./debug.ts').createDebug> | undefined;
   const cargo: Resources = saved?.cargo ?? { log: 24, plank: 40, stone: 20, ore: 12, metal: 12, crystal: 5 }, backpack = saved?.backpack ?? emptyResources();
   if (!saved) {
-    for (const [type, amount] of [['wood', 14], ['turret', 2], ['sail', 1], ['propeller', 1], ['float', 4], ['amplifier', 1], ['repair', 1], ['torch', 2], ['stairs', 2], ['workbench', 1]] as [BlockType, number][]) inventory[itemKey(type)] = amount;
-    inventory[itemKey('wood', 2)] = 4;
-    inventory[itemKey('wood', 4)] = 2;
+    inventory[itemKey('wood')] = 14;
+    inventory[itemKey('stairs')] = 2;
   }
-  const state = { elapsed: saved?.elapsed ?? 0, health: saved?.health ?? 1000, yaw: saved?.ship.yaw ?? 0, speed: 0, anchored: true, grounded: false, driving: false, chart: false, paused: true, active: false, ended: false, selected: 0, rotation: 0, station: null as Block | null, swing: 0 };
-  const hotbar: HotSlot[] = saved?.hotbar ?? [{ type: null, size: 1 }, ...(['wood', 'turret', 'sail', 'propeller', 'float', 'armor', 'amplifier', 'repair'] as BlockType[]).map(type => ({ type, size: 1 as BlockSize }))];
+  const state = { elapsed: saved?.elapsed ?? 0, health: saved?.health ?? 1000, yaw: saved?.ship.yaw ?? 0, speed: 0, anchored: true, grounded: false, driving: false, chart: false, paused: true, active: false, ended: false, selected: 0, rotation: 0, station: null as 'workbench' | 'cargo' | null, swing: 0 };
+  const hotbar: HotSlot[] = saved?.hotbar ?? ([null, 'wood', 'stone', 'armor', 'stairs', 'sail', 'helm', null, null] as const).map(type => ({ type, size: 1 }));
   const keys = new Set<string>(); let pressed = false, lookDrag = false, dragX = 0, dragY = 0, notifyTime = 0, hitCooldown = 0, uiClock = 0, streamClock = 0, mapClock = 0, saveClock = 0, repairClock = 0, mapYaw = 0;
   const canvas = $<HTMLCanvasElement>('world');
   const inventoryPanel = $<HTMLDialogElement>('inventoryPanel');
@@ -165,7 +186,9 @@ async function init(saved?: Save) {
   gammaInput.oninput = () => setGamma(gammaInput.valueAsNumber);
   gammaInput.onchange = saveGamma;
   $('gammaReset').onclick = () => { setGamma(1); saveGamma(); };
-  const world = new OceanWorld(scene, saved?.seed ?? 724, saved?.depleted ?? {}); await world.ready;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const particles = new SeaParticles(scene, reducedMotion);
+  const world = new OceanWorld(scene, saved?.seed ?? 724, saved?.depleted ?? {}, saved?.chests ?? {}); await world.ready;
   world.surface.setLocalLights(localLighting);
   const shipCamera = new ShipCamera(camera, (x, z) => world.groundAt(x, z));
   const ship = new THREE.Group(); ship.position.set(saved?.ship.x ?? 0, -.3, saved?.ship.z ?? 0); ship.rotation.y = state.yaw; scene.add(ship);
@@ -182,17 +205,20 @@ async function init(saved?: Save) {
   const hand = new THREE.Group(); soulBody.add(hand);
   const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0xc6b4de, transparent: true, opacity: .22, depthWrite: false }); const ghost = new THREE.Mesh(cubeGeo, ghostMaterial); ghost.visible = false; ship.add(ghost); const directionArrow = new THREE.ArrowHelper(new THREE.Vector3(0,0,-1), new THREE.Vector3(0,.55,0), 1.4, 0xd3c4e8, .35, .2); ghost.add(directionArrow); const ghostBorder = new THREE.LineSegments(new THREE.EdgesGeometry(cubeGeo), new THREE.LineBasicMaterial({ color: 0xd1c1e7, transparent: true, opacity: .8 })); ghost.add(ghostBorder);
   const chartGroup = new THREE.Group(); chartGroup.position.copy(deepStarter ? new THREE.Vector3(-2.65, 2, -1.15)
-    : legacyHull ? new THREE.Vector3(-1.55, 1, 2.8) : new THREE.Vector3(-2, 1, 3)); chartGroup.userData.chart = true; ship.add(chartGroup); box(chartGroup, 0, .49, 0, .95, .1, .8, 0x9e8253); for (const x of [-.35, .35]) for (const z of [-.25, .25]) box(chartGroup, x, .22, z, .08, .45, .08, 0x80663e); packCubes(chartGroup);
+    : legacyHull ? new THREE.Vector3(-1.55, 1, 2.8) : new THREE.Vector3(0, 2, -2)); chartGroup.visible = !!legacyHull; chartGroup.userData.chart = true; ship.add(chartGroup); box(chartGroup, 0, .49, 0, .95, .1, .8, 0x9e8253); for (const x of [-.35, .35]) for (const z of [-.25, .25]) box(chartGroup, x, .22, z, .08, .45, .08, 0x80663e); packCubes(chartGroup);
   const chartCanvas = document.createElement('canvas'); chartCanvas.width = 1024; chartCanvas.height = 768; const chartCtx = chartCanvas.getContext('2d')!, chartTexture = new THREE.CanvasTexture(chartCanvas); chartTexture.colorSpace = THREE.SRGBColorSpace; chartTexture.anisotropy = 4;
   const chartMesh = new THREE.Mesh(new THREE.PlaneGeometry(.86, .67), new THREE.MeshStandardMaterial({ map: chartTexture, roughness: 1, side: THREE.DoubleSide })); chartMesh.rotation.x = -Math.PI / 2; chartMesh.position.y = .55; chartGroup.add(chartMesh);
   ghost.userData.excludeFromReflection = true;
   const ray = new THREE.Raycaster();
   const soulCamera = new SoulCamera(camera, () => [construction, decor, chartGroup, ...[...world.islands.values()].filter(i => i.center.distanceTo(soul) < i.radius + 12).map(i => i.group)], (x, z) => world.groundAt(x, z));
+  let nearbyChest: IslandChest | undefined;
   let aimedBlock: Block | null = null, aimedNode: ResourceNode | null = null, aimedChart = false, blockHit: THREE.Intersection | null = null;
   let candidate: { x: number; y: number; z: number; size: BlockSize; error: string } | null = null;
   const blockVisuals = new Map<number, THREE.Group>();
   const combat = new Combat(scene, ship, () => blocks, (damage, b) => {
     state.health = Math.max(0, state.health - damage); damageUntil = state.elapsed + .65;
+    const impact = blockCenter(b);
+    particles.emit('spark', ship.localToWorld(new THREE.Vector3(impact.x, impact.y + .35, impact.z)), 0xff9366, 13);
     b.hp -= damage * 2;
     if (b.hp <= 0) {
       const c = blockCenter(b); combat.debris(ship.localToWorld(new THREE.Vector3(c.x, c.y, c.z)), palette.colors.danger.getHex(), 10);
@@ -202,8 +228,12 @@ async function init(saved?: Save) {
   combat.wave = saved?.wave ?? 0; combat.kills = saved?.kills ?? 0; combat.nextWave = Math.max(state.elapsed + 35, saved?.nextWave ?? 110);
 
   function notify(message: string) { $('notification').textContent = message; $('notification').classList.add('visible'); notifyTime = 4; }
-  function cargoCapacity() { return blocks.filter(b => b.type === 'cargo').length * 400; }
-  function nearCargo(position = soul) { return blocks.some(b => b.type === 'cargo' && ship.localToWorld(new THREE.Vector3(b.x, b.y, b.z)).distanceTo(position) < 28); }
+  function cargoCapacity() { return shipCargoCapacity(blocks); }
+  function nearCargo(position = soul) {
+    const holds = blocks.filter(block => block.type === 'cargo');
+    return holds.length === 0 ? ship.position.distanceTo(position) < 28
+      : holds.some(block => ship.localToWorld(new THREE.Vector3(block.x, block.y, block.z)).distanceTo(position) < 28);
+  }
   function stats() { const weight = totalResources(cargo), key = `${grid.revision}/${weight}`; if (key !== cachedStatsKey) { cachedStatsKey = key; cachedStats = shipStats(blocks, weight); physics?.updateCargo(weight); } return cachedStats; }
   function currentSlot() { return hotbar[state.selected]; }
   function deckPosition(nearX = deepStarter ? -1 : 0, nearZ = deepStarter ? 5 : 4) {
@@ -282,10 +312,17 @@ async function init(saved?: Save) {
   function blockOfHit(hit: THREE.Intersection): Block | null { let o: THREE.Object3D | null = hit.object; while (o) { const id = o.userData.blockId ?? (o.userData.blockIds && hit.instanceId !== undefined ? o.userData.blockIds[hit.instanceId] : undefined); if (id !== undefined) return blocks.find(b => b.id === id) ?? null; o = o.parent; } return null; }
   function nodeOfObject(object: THREE.Object3D) { let o: THREE.Object3D | null = object; while (o) { if (o.userData.resourceId) return world.nodes.find(n => n.id === o!.userData.resourceId) ?? null; o = o.parent; } return null; }
   function updateAim() {
-    aimedBlock = null; aimedNode = null; aimedChart = false; blockHit = null; candidate = null; ghost.visible = false;
+    nearbyChest = undefined; aimedBlock = null; aimedNode = null; aimedChart = false; blockHit = null; candidate = null; ghost.visible = false;
     if (state.driving || state.station || state.chart || state.ended || blueprint.open || blueprintLanding > 0) return;
+    let closest = 2.2;
+    for (const chest of world.chests) {
+      if (!chest.available) continue;
+      const target = chest.ready ? chest.position.clone().add(chest.reward.position) : chest.position;
+      const distance = target.distanceTo(soul);
+      if (distance < closest) { nearbyChest = chest; closest = distance; }
+    }
     camera.updateMatrixWorld(); ship.updateWorldMatrix(true, true); setSoulAimRay(ray, camera, soul);
-    const hits = ray.intersectObjects([construction, chartGroup, ...world.nodes.map(n => n.group)], true).filter(h => withinSoulReach(h.point, soul));
+    const hits = ray.intersectObjects([construction, ...(chartGroup.visible ? [chartGroup] : []), ...world.nodes.map(n => n.group)], true).filter(h => withinSoulReach(h.point, soul));
     for (const h of hits) { let o: THREE.Object3D | null = h.object; while (o) { if (o.userData.chart) aimedChart = true; o = o.parent; } if (aimedChart) break;
       const b = blockOfHit(h); if (b) { aimedBlock = b; blockHit = h; break; } const n = nodeOfObject(h.object); if (n && n.amount > 0) { aimedNode = n; break; }
     }
@@ -306,13 +343,15 @@ async function init(saved?: Save) {
   }
   function place() {
     if (!candidate || !currentSlot().type) return; if (candidate.error) { notify(candidate.error); return; } const slot = currentSlot(), type = slot.type!, s = SPECS[type];
-    blocks.push({ id: nextId++, x: candidate.x, y: candidate.y, z: candidate.z, size: slot.size, type, dir: state.rotation, hp: s.hp * slot.size * slot.size, cooldown: 0 }); inventory[itemKey(type, slot.size)]--; state.swing = 1; audio.play('place'); rebuildShip(); updateAim();
+    blocks.push({ id: nextId++, x: candidate.x, y: candidate.y, z: candidate.z, size: slot.size, type, dir: state.rotation, hp: s.hp * slot.size * slot.size, cooldown: 0 }); inventory[itemKey(type, slot.size)]--;
+    particles.emit('dust', ship.localToWorld(new THREE.Vector3(candidate.x, candidate.y + .7, candidate.z)), SPECS[type].color, 13);
+    state.swing = 1; audio.play('place'); rebuildShip(); updateAim();
     void saveWorld(true);
   }
   function dismantle() {
     if (!aimedBlock || state.driving || state.station) return; const b = aimedBlock;
     if (b.y === 0 && stats().hullArea - b.size ** 2 < 12) { notify('Слишком мало корпуса, чтобы держаться на воде'); return; }
-    if (b.type === 'cargo' && blocks.filter(b => b.type === 'cargo').length === 1 && totalResources(cargo) > 0) { notify('Сначала освободи последний трюм'); return; }
+    if (b.type === 'cargo' && totalResources(cargo) > shipCargoCapacity(blocks.filter(block => block !== b))) { notify('Сначала освободи последний трюм'); return; }
     blocks = blocks.filter(o => o !== b); if (b.hp >= SPECS[b.type].hp * b.size * b.size * .999) inventory[itemKey(b.type, b.size)] = (inventory[itemKey(b.type, b.size)] ?? 0) + 1; else { const cost = craftCost(b.type, b.size); for (const [k, v] of Object.entries(cost)) giveResource(k as Resource, Math.floor(v! * .3), soul); } combat.debris(ship.localToWorld(new THREE.Vector3(b.x, b.y + .5, b.z)), SPECS[b.type].color, 4); state.swing = 1; rebuildShip(); updateAim();
     void saveWorld(true);
   }
@@ -332,7 +371,7 @@ async function init(saved?: Save) {
     if (!state.active || state.paused || state.driving || state.station || state.chart || hitCooldown > 0) return; hitCooldown = .32; state.swing = 1;
     if (currentSlot().type) { updateAim(); place(); return; }
     updateAim(); if (aimedNode) { const n = aimedNode; if (n.group.position.y < -100) return;
-      n.hp--; audio.play('mine'); combat.debris(n.position.clone().add(new THREE.Vector3(0, 1, 0)), resourceColors[n.kind], 4);
+      n.hp--; audio.play('mine'); particles.emit('dust', n.position.clone().add(new THREE.Vector3(0, .6, 0)), resourceColors[n.kind], 10); combat.debris(n.position.clone().add(new THREE.Vector3(0, 1, 0)), resourceColors[n.kind], 4);
       if (n.hp <= 0) {
         const wanted = Math.min(n.amount, n.kind === 'crystal' ? 1 : 7);
         const taken = giveResource(n.kind, wanted, n.position);
@@ -345,19 +384,37 @@ async function init(saved?: Save) {
   }
   function nearestEquipment(type: BlockType, distance: number) { return blocks.filter(b => b.type === type).map(b => ({ b, distance: ship.localToWorld(new THREE.Vector3(b.x, b.y + .7, b.z)).distanceTo(soul) })).filter(v => v.distance < distance).sort((a, b) => a.distance - b.distance)[0]?.b; }
   function interact() {
-    if (state.ended) return; if (state.station) { closeStation(); return; } if (state.driving) { leaveHelm(); return; } if (state.chart) { state.chart = false; document.body.classList.remove('chart'); yaw = mapYaw; return; }
+    if (state.ended) return; if (state.station) { closeStation(); return; } if (state.driving) { leaveHelm(); return; } if (state.chart) { state.chart = false; chartGroup.visible = !!legacyHull; document.body.classList.remove('chart'); yaw = mapYaw; return; }
     if (canBoard()) {
       const local = ship.worldToLocal(soul.clone());
       hero?.teleport(deckPosition(local.x, local.z)); soulCamera.reset(); return;
     }
     updateAim();
+    if (nearbyChest) {
+      const chest = nearbyChest;
+      const point = chest.position.clone().add(chest.ready ? chest.reward.position : new THREE.Vector3(0, .65, 0));
+      if (chest.ready && world.collectChest(chest)) {
+        const key = itemKey(chest.type);
+        inventory[key] = (inventory[key] ?? 0) + 1;
+        updateHotbar();
+        notify(`Подобрано · ${SPECS[chest.type].label}`);
+      } else if (!world.openChest(chest)) {
+        return;
+      }
+      audio.play('loot');
+      particles.emit('spark', point, 0xffbf62, 22);
+      updateAim();
+      updateHUD();
+      void saveWorld(true);
+      return;
+    }
     if (aimedBlock?.type === 'torch') { dismantle(); return; }
-    if (aimedChart || ship.worldToLocal(soul.clone()).distanceTo(chartGroup.position) < 1.65) { openBlueprint(); return; }
-    const b = aimedBlock && ['helm', 'workbench', 'cargo', 'furnace'].includes(aimedBlock.type) ? aimedBlock : nearestEquipment('cargo', 2) ?? nearestEquipment('helm', 2.7);
+    if (aimedChart || (chartGroup.visible && ship.worldToLocal(soul.clone()).distanceTo(chartGroup.position) < 1.65)) { openBlueprint(); return; }
+    const b = aimedBlock && ['helm', 'workbench', 'cargo'].includes(aimedBlock.type) ? aimedBlock : nearestEquipment('cargo', 2) ?? nearestEquipment('helm', 2.7);
     if (!b) return;
     const distance = ship.localToWorld(new THREE.Vector3(b.x, b.y + .7, b.z)).distanceTo(soul); if (distance > 4.5) return;
     if (b.type === 'helm') { mountedHelm = b; hero?.setEnabled(false); state.driving = true; state.anchored = false; state.paused = false; state.active = true; yaw = state.yaw; pitch = -.2; document.body.classList.add('driving'); selectSlot(0); notify('Ты у штурвала. Якорь поднят'); }
-    else openStation(b);
+    else if (b.type === 'workbench' || b.type === 'cargo') openStation(b.type);
   }
   function canBoard() {
     if (!hero?.swimming) return false;
@@ -373,8 +430,8 @@ async function init(saved?: Save) {
     soulCamera.reset();
     state.driving = false; yaw = state.yaw; pitch = -.2; document.body.classList.remove('driving');
   }
-  function openStation(block: Block) {
-    state.station = block;
+  function openStation(station: 'workbench' | 'cargo') {
+    state.station = station;
     state.paused = true;
     pressed = false;
     lookDrag = false;
@@ -382,7 +439,7 @@ async function init(saved?: Save) {
     ghost.visible = false;
     document.exitPointerLock?.();
     document.body.classList.add('station-open');
-    selectedRecipe = block.type === 'workbench' ? RECIPES.find(recipe => recipe.id === 'wood') : undefined;
+    selectedRecipe = station === 'workbench' ? RECIPES.find(recipe => recipe.id === 'wood') : undefined;
     craftSize = 1;
     recipeSearch.value = '';
     $('stationFeedback').textContent = '';
@@ -452,6 +509,7 @@ async function init(saved?: Save) {
     inventoryWasPaused = state.paused;
     inventoryHadMouse = document.pointerLockElement === canvas;
     state.paused = true; pressed = false; lookDrag = false; keys.clear(); ghost.visible = false;
+    $<HTMLButtonElement>('inventoryCraft').disabled = state.driving || state.chart;
     renderInventory(); inventoryPanel.showModal();
     if (inventoryHadMouse) document.exitPointerLock();
     updateHUD();
@@ -488,6 +546,7 @@ async function init(saved?: Save) {
     blueprintWasPaused = state.paused;
     state.paused = true;
     state.chart = false;
+    chartGroup.visible = !!legacyHull;
     document.body.classList.remove('chart');
     document.body.classList.add('blueprint-open');
     pressed = false; lookDrag = false; keys.clear(); ghost.visible = false;
@@ -692,11 +751,11 @@ async function init(saved?: Save) {
   function renderStation() {
     const station = state.station;
     if (!station) return;
-    const cargoView = station.type === 'cargo', furnace = station.type === 'furnace';
+    const cargoView = station === 'cargo';
     stationPanel.classList.toggle('cargo-view', cargoView);
     stationViews.querySelector<HTMLButtonElement>('[data-station-view="catalog"]')!.textContent = cargoView ? 'Блоки' : 'Каталог';
-    $('stationTitle').textContent = SPECS[station.type].label;
-    $('stationIcon').innerHTML = icon(station.type, 'station-icon');
+    $('stationTitle').textContent = SPECS[station].label;
+    $('stationIcon').innerHTML = icon(station, 'station-icon');
     $('catalogTitle').textContent = cargoView ? 'Готовые блоки' : 'Каталог рецептов';
     for (const id of ['recipeSearchField', 'recipeDetail']) $(id).hidden = cargoView;
     stationViews.querySelector<HTMLButtonElement>('[data-station-view="stock"]')!.hidden = !cargoView;
@@ -708,7 +767,7 @@ async function init(saved?: Save) {
       renderCargoInventory();
       return;
     }
-    renderRecipeCatalog(RECIPES.filter(recipe => 'type' in recipe ? !furnace : recipe.station === station.type));
+    renderRecipeCatalog(RECIPES);
   }
   function addOutputResource(kind: Resource, amount: number) { const accepted = addResource(cargo, kind, amount, cargoCapacity()); addResource(backpack, kind, amount - accepted, 30); }
   async function saveWorld(silent = false) {
@@ -717,7 +776,7 @@ async function init(saved?: Save) {
     const draft = blueprint.progress ?? pendingBlueprint;
     try {
       const snapshot: Save = {
-        version: 4, legacyHull, blocks: blocks.map(b => ({ ...b, cooldown: 0 })), inventory: { ...inventory }, cargo: { ...cargo }, backpack: { ...backpack },
+        version: 5, legacyHull, chests: { ...world.chestProgress }, blocks: blocks.map(b => ({ ...b, cooldown: 0 })), inventory: { ...inventory }, cargo: { ...cargo }, backpack: { ...backpack },
         elapsed: state.elapsed, health: state.health, seed: world.seed, depleted: { ...world.depleted },
         ship: { x: ship.position.x, y: ship.position.y, z: ship.position.z, yaw: state.yaw },
         soul: { x: position.x, y: position.y, z: position.z, yaw, pitch },
@@ -783,10 +842,15 @@ async function init(saved?: Save) {
     if (state.driving) { if (state.grounded) { name = 'На мели'; action = 'Дай задний ход'; } else if (state.anchored) { name = 'Якорь опущен'; action = 'Пробел · поднять якорь'; } }
     else if (state.chart) { item = 'chart'; name = 'Карта ближайших вод'; action = 'E · отойти от стола'; }
     else if (canBoard()) { name = 'Корабль'; action = 'E · подняться на палубу'; }
+    else if (nearbyChest) {
+      item = nearbyChest.ready ? nearbyChest.type : 'cargo';
+      name = nearbyChest.ready ? SPECS[nearbyChest.type].label : 'Сундук';
+      action = nearbyChest.ready ? 'E · подобрать' : 'E · открыть';
+    }
     else if (aimedChart) { item = 'chart'; name = 'Чертёжный стол'; action = 'E · чертёж   N · карта'; }
     else if (aimedNode) { item = `resource-${aimedNode.kind}`; name = nodeName(aimedNode); action = currentSlot().type ? 'Освободи руку для добычи' : 'ЛКМ · добывать'; }
     else if (aimedBlock?.type === 'torch') { item = 'torch'; name = SPECS.torch.label; action = 'E · снять факел'; }
-    else if (aimedBlock && ['helm', 'workbench', 'cargo', 'furnace'].includes(aimedBlock.type)) { item = aimedBlock.type; name = SPECS[aimedBlock.type].label; action = 'E · ' + (aimedBlock.type === 'helm' ? 'встать за штурвал' : aimedBlock.type === 'cargo' ? 'открыть трюм' : aimedBlock.type === 'furnace' ? 'плавить руду' : 'работать'); }
+    else if (aimedBlock && ['helm', 'workbench', 'cargo'].includes(aimedBlock.type)) { item = aimedBlock.type; name = SPECS[aimedBlock.type].label; action = 'E · ' + (aimedBlock.type === 'helm' ? 'встать за штурвал' : aimedBlock.type === 'cargo' ? 'открыть трюм' : 'работать'); }
     if (interactionItem !== item) {
       interactionItem = item;
       $('interactIcon').innerHTML = item ? icon(item, 'interaction-icon') : '';
@@ -844,7 +908,16 @@ async function init(saved?: Save) {
     keys.add(e.code);
     if (e.code === 'KeyM') { notify(audio.toggle() ? 'Звук выключен' : 'Звук включён'); }
     if (e.code === 'KeyV') toggleGraphicsQuality();
-    if (e.code === 'KeyN' && aimedChart) { state.chart = true; mapYaw = yaw; document.body.classList.add('chart'); }
+    if (e.code === 'KeyN' && !state.driving && !state.chart) {
+      const helm = legacyHull ? undefined : nearestEquipment('helm', 3);
+      if (aimedChart || helm) {
+        if (helm) chartGroup.position.set(helm.x, helm.y + .65, helm.z);
+        state.chart = true;
+        chartGroup.visible = true;
+        mapYaw = yaw;
+        document.body.classList.add('chart');
+      }
+    }
     if (e.code === 'KeyE') interact();
     if (/Digit[1-9]/.test(e.code)) selectSlot(Number(e.code.slice(5)) - 1);
     if (e.code === 'KeyQ') { state.rotation = (state.rotation + 1) % 4; notify(['К носу', 'Правый борт', 'К корме', 'Левый борт'][state.rotation]); }
@@ -870,6 +943,10 @@ async function init(saved?: Save) {
     redrawMenuBackdrop = true;
   });
   screenResize.observe(canvas);
+  $('inventoryCraft').onclick = () => {
+    inventoryPanel.close();
+    openStation('workbench');
+  };
   $('inventoryClose').onclick = closeInventory;
   $('inventoryPrev').onclick = () => { inventoryPage--; renderInventory(); };
   $('inventoryNext').onclick = () => { inventoryPage++; renderInventory(); };
@@ -938,7 +1015,7 @@ async function init(saved?: Save) {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('debug')) void import('./debug.ts').then(module => { debug = module.createDebug(renderer, physics!, quality); });
   updateHand(); updateCamera(.1); updateAim(); drawChart(); updateHUD();
   world.stream(ship.position, soul);
-  let previous = performance.now();
+  let previous = performance.now(), sprayClock = 0;
   function frame(now: number) {
     requestAnimationFrame(frame); debug?.begin(); audio.pause(state.paused || !state.active); const dt = Math.min(.06, (now - previous) / 1000); previous = now;
     if (startMenu.open && !redrawMenuBackdrop) { debug?.end(); return; }
@@ -957,7 +1034,9 @@ async function init(saved?: Save) {
             if (keys.has('KeyD') || keys.has('ArrowRight')) direction.add(right);
             if (keys.has('KeyA') || keys.has('ArrowLeft')) direction.sub(right);
           }
+          const wasSwimming = hero?.swimming;
           hero?.step(dt, direction, keys.has('ShiftLeft') || keys.has('ShiftRight'));
+          if (wasSwimming !== hero?.swimming) particles.emit('spray', new THREE.Vector3(soul.x, .12, soul.z), 0xa7eaff, 19);
           if (pressed) strike();
         }
         combat.tick(dt, state.elapsed, camera);
@@ -983,12 +1062,24 @@ async function init(saved?: Save) {
           if (saveClock >= 5) { saveClock = 0; void saveWorld(true); }
         }
       }
-      for (const loot of flyingLoot) { loot.progress += dt * 1.6; const cargoBlock = blocks.find(b => b.type === 'cargo'), destination = loot.destination === 'cargo' && cargoBlock ? ship.localToWorld(new THREE.Vector3(cargoBlock.x, cargoBlock.y + .6, cargoBlock.z)) : soul; loot.mesh.position.copy(loot.start).lerp(destination, Math.min(1, loot.progress)); loot.mesh.position.y += Math.sin(Math.min(1, loot.progress) * Math.PI) * 1.5; loot.mesh.rotation.y += dt * 4; if (loot.progress >= 1) { scene.remove(loot.mesh); loot.mesh.geometry.dispose(); } } for (let i = flyingLoot.length - 1; i >= 0; i--) if (flyingLoot[i].progress >= 1) flyingLoot.splice(i, 1);
+      for (const chest of world.chests) chest.tick(dt);
+      sprayClock += dt;
+      if (sprayClock > .095) {
+        sprayClock = 0;
+        if (Math.abs(state.speed) > .65) {
+          const stern = ship.localToWorld(new THREE.Vector3(hullBounds.centerX, 0, hullBounds.centerZ + hullBounds.halfLength));
+          stern.y = .08;
+          particles.emit('spray', stern, 0xb2ebff, 5);
+          const wind = ship.localToWorld(new THREE.Vector3((Math.random() - .5) * 5, 2.3, -3));
+          particles.emit('wind', wind, 0xadc9ff, 3, new THREE.Vector3(0, .02, 2.1).applyQuaternion(ship.quaternion));
+        } else if (hero?.swimming) particles.emit('spray', new THREE.Vector3(soul.x, .06, soul.z), 0x9fd6f2, 2);
+      }
+      particles.update(dt);
+      for (const loot of flyingLoot) { loot.progress += dt * 1.6; const cargoBlock = blocks.find(b => b.type === 'cargo'), destination = loot.destination === 'cargo' ? ship.localToWorld(new THREE.Vector3(cargoBlock?.x ?? 0, (cargoBlock?.y ?? 0) + .6, cargoBlock?.z ?? 0)) : soul; loot.mesh.position.copy(loot.start).lerp(destination, Math.min(1, loot.progress)); loot.mesh.position.y += Math.sin(Math.min(1, loot.progress) * Math.PI) * 1.5; loot.mesh.rotation.y += dt * 4; if (loot.progress >= 1) { scene.remove(loot.mesh); loot.mesh.geometry.dispose(); } } for (let i = flyingLoot.length - 1; i >= 0; i--) if (flyingLoot[i].progress >= 1) flyingLoot.splice(i, 1);
       for (const [id, group] of blockVisuals) {
         const b = grid.blocks.get(id);
         if (!b) continue;
         if (SPECS[b.type].weapon) group.getObjectByName('weapon-head')!.rotation.y = combat.weaponYaw(id);
-        if (b.type === 'propeller') { const rotor = group.getObjectByName('rotor'); if (rotor) rotor.rotation.z += dt * (3 + Math.abs(state.speed) * 5); }
         if (b.type === 'helm') { const wheel = group.getObjectByName('wheel'); if (wheel) wheel.rotation.z = state.driving ? Math.sin(state.yaw * 3) * .5 : 0; }
       }
     }
@@ -1008,6 +1099,7 @@ async function init(saved?: Save) {
       cloth.material.opacity = nearShip ? .30 : 1;
       cloth.material.depthWrite = !nearShip;
       cloth.castShadow = !nearShip;
+      if (!reducedMotion) cloth.scale.z = 1 + Math.sin(state.elapsed * 3.6 + id) * .17;
     }
     const shipY = ship.position.y;
     ship.position.y += 2.4 * (blueprintLanding / .55) ** 2;
@@ -1020,7 +1112,7 @@ async function init(saved?: Save) {
     world.surface.setEnvironment(environment);
   }
   requestAnimationFrame(frame);
-  Object.defineProperty(window, 'archipelago', { configurable: true, get: () => ({ mode: 'sandbox', engine: 'Rapier WASM', generationWorker: world.generator.inWorker, physicsRebuilds: physics?.rebuilds, terrainColliders: physics?.terrainColliderCount, elapsed: state.elapsed, paused: state.paused || blueprintLanding > 0, blueprint: blueprint.open, active: state.active, driving: state.driving, anchored: state.anchored, grounded: state.grounded, health: state.health, blocks: blocks.length, inventory: { ...inventory }, cargo: { ...cargo }, backpack: { ...backpack }, ship: { x: ship.position.x, z: ship.position.z, yaw: state.yaw, speed: state.speed, ...stats() }, soul: { x: soul.x, y: soul.y, z: soul.z, yaw, pitch, grounded: hero?.grounded, verticalVelocity: hero?.verticalVelocity }, station: state.station?.type ?? null, aimed: aimedBlock?.type ?? aimedNode?.kind ?? (aimedChart ? 'chart' : null), islands: world.islands.size, harvested: Object.keys(world.depleted).length, enemies: combat.enemies.length, wave: combat.wave, kills: combat.kills, graphics: quality.high ? 'high' : 'standard', calls: quality.drawCalls, reflectionCalls: quality.mirrorCalls, triangles: quality.triangles }) });
+  Object.defineProperty(window, 'archipelago', { configurable: true, get: () => ({ mode: 'sandbox', engine: 'Rapier WASM', generationWorker: world.generator.inWorker, physicsRebuilds: physics?.rebuilds, terrainColliders: physics?.terrainColliderCount, elapsed: state.elapsed, paused: state.paused || blueprintLanding > 0, blueprint: blueprint.open, active: state.active, driving: state.driving, anchored: state.anchored, grounded: state.grounded, health: state.health, blocks: blocks.length, inventory: { ...inventory }, cargo: { ...cargo }, backpack: { ...backpack }, ship: { x: ship.position.x, z: ship.position.z, yaw: state.yaw, speed: state.speed, ...stats() }, soul: { x: soul.x, y: soul.y, z: soul.z, yaw, pitch, grounded: hero?.grounded, verticalVelocity: hero?.verticalVelocity }, station: state.station, aimed: aimedBlock?.type ?? aimedNode?.kind ?? (aimedChart ? 'chart' : null), islands: world.islands.size, harvested: Object.keys(world.depleted).length, enemies: combat.enemies.length, wave: combat.wave, kills: combat.kills, graphics: quality.high ? 'high' : 'standard', calls: quality.drawCalls, reflectionCalls: quality.mirrorCalls, triangles: quality.triangles }) });
 }
 closeButton.onclick = () => showStartMenu(true);
 $('reopenMenu').onclick = () => showStartMenu();

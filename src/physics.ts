@@ -79,7 +79,7 @@ export class ShipPhysics {
     const target = input.anchored ? 0 : input.throttle * this.properties.topSpeed * (input.throttle < 0 ? .5 : 1);
     const drive = (target - speed) * mass * (input.anchored ? 6 : this.settings.engineGain);
     this.body.addForce({ x: forward.x * drive - velocity.x * mass * this.settings.drag, y: 0, z: forward.z * drive - velocity.z * mass * this.settings.drag }, true);
-    const turn = input.anchored ? 0 : input.steering * .55 * Math.max(.25, Math.min(1, Math.abs(speed) / 2));
+    const turn = input.anchored ? 0 : input.steering * this.properties.turnRate * Math.max(.25, Math.min(1, Math.abs(speed) / 2));
     this.body.addTorque({ x: 0, y: (turn - angular.y) * mass * 6, z: 0 }, true);
   }
   sync(object: THREE.Object3D) { const p = this.body.translation(), q = this.body.rotation(); object.position.set(p.x, p.y, p.z); object.quaternion.set(q.x, q.y, q.z, q.w); }

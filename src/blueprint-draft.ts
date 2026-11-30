@@ -1,4 +1,4 @@
-import { itemKey, placementError, SHIP_MIN_Y, SHIP_MAX_Y, SHIP_LIMIT, shipStats, SPECS, overlaps, adjacent, type Block, type BlockSize, type BlockType, type Inventory } from './core.ts';
+import { itemKey, placementError, SHIP_MIN_Y, SHIP_MAX_Y, SHIP_LIMIT, shipStats, shipCargoCapacity, SPECS, overlaps, adjacent, type Block, type BlockSize, type BlockType, type Inventory } from './core.ts';
 
 export type Cell = Pick<Block, 'x' | 'y' | 'z'>;
 type Draft = { blocks: Block[]; inventory: Inventory };
@@ -95,7 +95,7 @@ export class BlueprintDraft {
       list.push({ ...b, id: nextId++, hp: SPECS[b.type].hp * b.size ** 2, cooldown: 0 });
     }
     if (shipStats(list).hullArea < 12) return 'Слишком мало корпуса на ватерлинии';
-    if (this.cargo > list.filter(b => b.type === 'cargo').length * 400) return 'Освободи место в трюме перед правкой';
+    if (this.cargo > shipCargoCapacity(list)) return 'Освободи место в трюме перед правкой';
     const visited = new Set([list[0].id]);
     const queue = [list[0]];
     for (const block of queue) for (const other of list) {

@@ -21,7 +21,7 @@ test('grid maps all cells and detaches a tower after its supporting bridge is de
 test('large modules count as one neighbor and JSON synergy limits are respected', () => {
   const tower = block(1, 0, 1, 0, 'turret'), grid = new ShipGrid();
   grid.rebuild([tower, block(2, 1, 1, 0, 'amplifier'), block(3, -1, 1, 0, 'amplifier'), block(4, 0, 1, 1, 'amplifier'), block(5, 0, 1, -1, 'furnace')]);
-  const rule = SYNERGY_RULES.find(r => r.effect === 'fireRate')!; assert.equal(grid.bonuses.get(1)!.fireRate, rule.amount * rule.stackLimit); assert.equal(grid.bonuses.get(1)!.fire, true);
+  const rule = SYNERGY_RULES.find(r => r.effect === 'fireRate')!; assert.equal(grid.bonuses.get(1)!.fireRate, rule.amount * rule.stackLimit); assert.equal(grid.bonuses.get(1)!.fire, false);
   const large = { ...block(10, 1, 1, 0, 'amplifier'), size: 2 as const }; grid.rebuild([tower, large]); assert.equal(grid.bonuses.get(1)!.fireRate, rule.amount);
 });
 test('greedy meshing reduces a solid voxel box to six correctly wound faces', () => {
@@ -80,4 +80,23 @@ test('a starter run and its reset leave the existing sandbox save intact', async
   assert.equal(await loadWorld('starter'), undefined);
   assert.deepEqual(await loadWorld(), { boat: 'existing' });
   await deleteWorld();
+});
+
+test('a second sail increases actual forward speed and the turn angle', () => {
+  const starter = starterBlocks();
+  const measure = (blocks: Block[]) => {
+    const physics = new ShipPhysics();
+    try {
+      physics.rebuild(blocks);
+      for (let frame = 0; frame < 180; frame++) physics.step(1 / 60, { throttle: 1, steering: 0, anchored: false });
+      const speed = physics.speed;
+      for (let frame = 0; frame < 75; frame++) physics.step(1 / 60, { throttle: 1, steering: 1, anchored: false });
+      return { speed, yaw: physics.yaw };
+    } finally {
+      physics.dispose();
+    }
+  };
+  const one = measure(starter), two = measure([...starter, block(100, 0, 1, 2, 'sail')]);
+  assert.ok(two.speed > one.speed);
+  assert.ok(Math.abs(two.yaw) > Math.abs(one.yaw));
 });
