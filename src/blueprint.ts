@@ -52,7 +52,7 @@ export class Blueprint {
   get open() { return !!this.draft; }
   get progress() { return this.draft; }
 
-  constructor(private canvas: HTMLCanvasElement, private finish: () => void, private saveProgress: () => void) {
+  constructor(private canvas: HTMLCanvasElement, private finish: () => void, private saveProgress: () => void, private legacyHull?: 'deep' | 'shallow') {
     this.camera.layers.enable(GLOW_LAYER);
     this.scene.background = new THREE.Color(0x10162c);
     const key = new THREE.DirectionalLight(0xffeee2, 2.4); key.position.set(7, 11, 8);
@@ -89,8 +89,10 @@ export class Blueprint {
     this.slice = SHIP_MAX_Y;
     this.rise = 0;
     this.controls.hidden = false;
-    this.decor = hullDetails(draft.blocks.some(b => b.y < 0));
-    this.vessel.add(this.decor);
+    if (this.legacyHull) {
+      this.decor = hullDetails(this.legacyHull === 'deep');
+      this.vessel.add(this.decor);
+    }
     this.syncModels();
     this.refresh();
   }

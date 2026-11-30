@@ -5,16 +5,18 @@ import { starterBlocks, emptyResources, addResource, transferResources, pay, cra
 import { OceanWorld } from '../src/world.ts';
 import { Combat } from '../src/combat.ts';
 
-test('the standard ship has 52 blocks including two deck torches and all world stations', () => {
-  const blocks = starterBlocks(); assert.equal(blocks.length, 52);
+test('the starter uses only unit blocks on two levels and keeps its equipment', () => {
+  const blocks = starterBlocks();
+  assert.ok(blocks.every(block => block.size === 1));
+  assert.deepEqual([...new Set(blocks.map(block => block.y))], [0, 1]);
   for (const type of ['helm', 'workbench', 'furnace', 'cargo', 'sail']) assert.ok(blocks.some(b => b.type === type));
   assert.equal(blocks.filter(b => b.type === 'torch').length, 2);
-  assert.equal(new Set(blocks.map(b => `${b.x},${b.y},${b.z}`)).size, 52);
+  assert.equal(new Set(blocks.map(b => `${b.x},${b.y},${b.z}`)).size, blocks.length);
 });
 test('large construction respects footprint, adjacency and grid limits', () => {
   const blocks = starterBlocks();
-  assert.equal(placementError(blocks, { x: -1, y: 0, z: -6, size: 2 }), '');
-  assert.equal(placementError(blocks, { x: -2, y: 0, z: -8, size: 4 }), '');
+  assert.equal(placementError(blocks, { x: -1, y: 0, z: -7, size: 2 }), '');
+  assert.equal(placementError(blocks, { x: -2, y: 0, z: -9, size: 4 }), '');
   assert.match(placementError(blocks, { x: 3, y: 0, z: -4, size: 4 }), /пределами/);
   assert.match(placementError(blocks, { x: 0, y: 0, z: 0, size: 2 }), /есть блок/);
   assert.match(placementError(blocks, { x: 3, y: 4, z: 4, size: 1 }), /связь/);

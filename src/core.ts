@@ -22,28 +22,26 @@ export const SHIP_MAX_Y = 4;
 export const SHIP_LIMIT = 200;
 export function starterBlocks(): Block[] {
   const blocks: Block[] = [];
-  const add = (type: BlockType, x: number, y: number, z: number, size: BlockSize = 1, dir = 0) =>
-    blocks.push({ id: blocks.length + 1, type, x, y, z, size, dir, hp: SPECS[type].hp * size * size, cooldown: 0 });
-  for (const z of [-3, -1, 1]) add('wood', -1, -3, z, 2);
-  for (const x of [-2, 0]) for (const z of [-3, -1, 1, 3]) add('wood', x, -2, z, 2);
-  for (const x of [-3, -1, 1]) for (const z of [-4, -2, 0, 2, 4]) add('wood', x, -1, z, 2);
-  for (const x of [-4, 0]) for (const z of [-4, 0]) add('wood', x, 0, z, 4);
-  for (const x of [-2, 0]) add('wood', x, 0, 4, 2);
-  for (const x of [-4, 0]) add('wood', x, 1, -4, 4);
-  for (const x of [-4, 2]) for (const z of [0, 2]) add('wood', x, 1, z, 2);
-  for (const x of [-2, 0]) add('wood', x, 1, 4, 2);
+  const add = (type: BlockType, x: number, y: number, z: number, dir = 0) =>
+    blocks.push({ id: blocks.length + 1, type, x, y, z, size: 1, dir, hp: SPECS[type].hp, cooldown: 0 });
 
-  add('stairs', 0, 1, 0);
-  add('stairs', -1, 1, 3, 1, 2);
-  add('cargo', 1, 1, 2);
-  add('wood', 1, 2, 2, 2);
-  add('helm', 0, 2, -2);
-  add('workbench', -2, 2, -1);
-  add('furnace', 2, 2, -1);
-  add('sail', -3, 2, -3);
-  add('turret', -3, 2, -4, 1, 3);
-  add('turret', 3, 2, -4, 1, 1);
-  addStarterTorches(blocks, blocks.length + 1, true);
+  for (let z = -5; z <= 5; z++) {
+    const halfWidth = z === -5 ? 1 : z === -4 || z === 5 ? 2 : 3;
+    for (let x = -halfWidth; x < halfWidth; x++) {
+      add('wood', x, 0, z);
+      const atSide = x === -halfWidth || x === halfWidth - 1;
+      if (atSide && z === -3) add('turret', x, 1, z, x < 0 ? 3 : 1);
+      else if (atSide || z === -5) add('wood', x, 1, z);
+    }
+  }
+
+  add('helm', 0, 1, -2);
+  add('sail', -1, 1, -3);
+  add('workbench', -2, 1, 0);
+  add('furnace', 1, 1, 0);
+  add('cargo', 1, 1, 3);
+  add('torch', -2, 1, 4);
+  add('torch', 1, 1, 4);
   return blocks;
 }
 export function addStarterTorches(blocks: Block[], firstId: number, deep: boolean) {

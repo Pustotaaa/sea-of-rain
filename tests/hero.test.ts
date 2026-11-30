@@ -122,23 +122,20 @@ test('stands on the live deck when the ship changes position', () => {
   }
 });
 
-test('walks down and back up the starting ship’s cargo ramp without jumping', () => {
+test('walks along the clear centre of the starter deck without jumping', () => {
   const physics = new ShipPhysics();
   physics.rebuild(starterBlocks());
   for (let i = 0; i < 180; i++) physics.step(STEP, STOP);
   const body = physics.body.translation();
-  const position = new Vector3(body.x, body.y + 2.42, body.z - 1.65);
+  const position = new Vector3(body.x, body.y + 1 + HERO_FOOT_OFFSET + .04, body.z + 4);
   const hero = new HeroController(physics, position, () => position.clone(), () => {}, true);
   try {
     advance(physics, hero, 20);
-    advance(physics, hero, 52, new Vector3(0, 0, 1));
-    advance(physics, hero, 18);
-    expect(position.z - body.z).toBeGreaterThan(.85);
-    expect(position.y - body.y).toBeCloseTo(1 + HERO_FOOT_OFFSET, 1);
-    advance(physics, hero, 57, new Vector3(0, 0, -1));
+    advance(physics, hero, 55, new Vector3(0, 0, -1));
     advance(physics, hero, 15);
-    expect(position.z - body.z).toBeLessThan(-.65);
-    expect(position.y - body.y).toBeCloseTo(2 + HERO_FOOT_OFFSET, 1);
+    expect(position.z - body.z).toBeLessThan(1.5);
+    expect(position.y - body.y).toBeCloseTo(1 + HERO_FOOT_OFFSET, 1);
+    expect(hero.grounded).toBe(true);
   } finally { hero.dispose(); physics.dispose(); }
 });
 

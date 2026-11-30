@@ -34,7 +34,7 @@ const worldSlot = new URLSearchParams(location.search).get('ship') === 'new' ? '
 const resourceColors: Record<Resource, number> = { log: 0xad8954, plank: 0xc1a273, stone: 0x9790a1, ore: 0x7d839b, metal: 0xbbb2c8, crystal: 0x98a5d8 };
 type HotSlot = { type: BlockType | null; size: BlockSize };
 type DraftSave = { blocks: Block[]; inventory: Inventory; nextId: number };
-type Save = { version: 2 | 3; blocks: Block[]; inventory: Inventory; cargo: Resources; backpack: Resources; elapsed: number; health: number; seed: number; depleted: Record<string, number>; ship: { x: number; y?: number; z: number; yaw: number }; soul: { x: number; y: number; z: number; yaw: number; pitch: number }; wave: number; nextWave: number; kills: number; hotbar: HotSlot[]; blueprint?: DraftSave };
+type Save = { version: 2 | 3 | 4; legacyHull?: 'deep' | 'shallow'; blocks: Block[]; inventory: Inventory; cargo: Resources; backpack: Resources; elapsed: number; health: number; seed: number; depleted: Record<string, number>; ship: { x: number; y?: number; z: number; yaw: number }; soul: { x: number; y: number; z: number; yaw: number; pitch: number }; wave: number; nextWave: number; kills: number; hotbar: HotSlot[]; blueprint?: DraftSave };
 function validBlocks(blocks: Block[]) {
   return Array.isArray(blocks) && blocks.length <= SHIP_LIMIT && blocks.every(b =>
     b && Object.hasOwn(SPECS, b.type) && [1, 2, 4].includes(b.size) &&
@@ -45,7 +45,7 @@ function validBlocks(blocks: Block[]) {
 async function readSave(): Promise<Save | undefined> {
   try {
     const saved = await loadWorld<Save>(worldSlot);
-    if (!saved || (saved.version !== 2 && saved.version !== 3) || !validBlocks(saved.blocks) || !Number.isFinite(saved.health) || saved.health <= 0) return;
+    if (!saved || (saved.version !== 2 && saved.version !== 3 && saved.version !== 4) || !validBlocks(saved.blocks) || !Number.isFinite(saved.health) || saved.health <= 0) return;
     for (const resources of [saved.cargo, saved.backpack]) if (!resources || Object.keys(emptyResources()).some(k => !Number.isFinite(resources[k as Resource]) || resources[k as Resource] < 0)) return;
     if (![saved.ship.x, saved.ship.z, saved.ship.yaw, saved.soul.x, saved.soul.y, saved.soul.z, saved.elapsed].every(Number.isFinite)) return;
     const draft = saved.blueprint;
@@ -76,7 +76,9 @@ async function init(saved?: Save) {
   await initializePhysics();
   let blocks = saved?.blocks ?? starterBlocks(), inventory = saved?.inventory ?? emptyInventory();
   let nextId = Math.max(saved?.blueprint?.nextId ?? 1, Math.max(0, ...blocks.map(b => b.id)) + 1);
-  const deepStarter = blocks.some(b => b.y < 0);
+  const legacyHull = saved && (saved.version === 4 ? saved.legacyHull
+    : blocks.some(b => b.y < 0) ? 'deep' : 'shallow');
+  const deepStarter = legacyHull === 'deep';
   const grid = new ShipGrid(); grid.rebuild(blocks); let physics: ShipPhysics | undefined; let hero: HeroController | undefined; let cachedStatsKey = ''; let cachedStats = shipStats(blocks);
   const palette = new GamePalette('night');
   let mountedHelm: Block | undefined, damageUntil = 0, healUntil = 0;
@@ -104,7 +106,7 @@ async function init(saved?: Save) {
   const gammaOutput = $<HTMLOutputElement>('gammaValue');
   const gammaChannels = document.getElementById('gammaChannels')!.children;
   const gammaFormat = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const blueprint = new Blueprint(canvas, closeBlueprint, () => void saveWorld(true));
+  const blueprint = new Blueprint(canvas, closeBlueprint, () => void saveWorld(true), legacyHull);
   let pendingBlueprint = saved?.blueprint;
   let blueprintHadMouse = false, blueprintWasPaused = false, blueprintLanding = 0;
   let saveFailed = false;
@@ -167,7 +169,9 @@ async function init(saved?: Save) {
   world.surface.setLocalLights(localLighting);
   const shipCamera = new ShipCamera(camera, (x, z) => world.groundAt(x, z));
   const ship = new THREE.Group(); ship.position.set(saved?.ship.x ?? 0, -.3, saved?.ship.z ?? 0); ship.rotation.y = state.yaw; scene.add(ship);
-  const construction = new THREE.Group(), decor = hullDetails(deepStarter); ship.add(construction, decor);
+  const construction = new THREE.Group();
+  const decor = legacyHull ? hullDetails(deepStarter) : new THREE.Group();
+  ship.add(construction, decor);
   const torchAnchors: THREE.Object3D[] = [];
   const deckShadows = new DeckShadows(ship);
   let hullBounds: HullBounds = { centerX: 0, centerZ: 0, halfWidth: 2.5, halfLength: 4.5 };
@@ -177,7 +181,8 @@ async function init(saved?: Save) {
   const soulRing = new THREE.Mesh(new THREE.TorusGeometry(.39, .012, 4, 32), new THREE.MeshBasicMaterial({ color: 0xd7c9eb, transparent: true, opacity: .65 })); soulRing.rotation.x = Math.PI / 2; soulRing.rotation.z = .3; soulBody.add(soulRing);
   const hand = new THREE.Group(); soulBody.add(hand);
   const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0xc6b4de, transparent: true, opacity: .22, depthWrite: false }); const ghost = new THREE.Mesh(cubeGeo, ghostMaterial); ghost.visible = false; ship.add(ghost); const directionArrow = new THREE.ArrowHelper(new THREE.Vector3(0,0,-1), new THREE.Vector3(0,.55,0), 1.4, 0xd3c4e8, .35, .2); ghost.add(directionArrow); const ghostBorder = new THREE.LineSegments(new THREE.EdgesGeometry(cubeGeo), new THREE.LineBasicMaterial({ color: 0xd1c1e7, transparent: true, opacity: .8 })); ghost.add(ghostBorder);
-  const chartGroup = new THREE.Group(); chartGroup.position.copy(deepStarter ? new THREE.Vector3(-2.65, 2, -1.15) : new THREE.Vector3(-1.55, 1, 2.8)); chartGroup.userData.chart = true; ship.add(chartGroup); box(chartGroup, 0, .49, 0, .95, .1, .8, 0x9e8253); for (const x of [-.35, .35]) for (const z of [-.25, .25]) box(chartGroup, x, .22, z, .08, .45, .08, 0x80663e); packCubes(chartGroup);
+  const chartGroup = new THREE.Group(); chartGroup.position.copy(deepStarter ? new THREE.Vector3(-2.65, 2, -1.15)
+    : legacyHull ? new THREE.Vector3(-1.55, 1, 2.8) : new THREE.Vector3(-2, 1, 3)); chartGroup.userData.chart = true; ship.add(chartGroup); box(chartGroup, 0, .49, 0, .95, .1, .8, 0x9e8253); for (const x of [-.35, .35]) for (const z of [-.25, .25]) box(chartGroup, x, .22, z, .08, .45, .08, 0x80663e); packCubes(chartGroup);
   const chartCanvas = document.createElement('canvas'); chartCanvas.width = 1024; chartCanvas.height = 768; const chartCtx = chartCanvas.getContext('2d')!, chartTexture = new THREE.CanvasTexture(chartCanvas); chartTexture.colorSpace = THREE.SRGBColorSpace; chartTexture.anisotropy = 4;
   const chartMesh = new THREE.Mesh(new THREE.PlaneGeometry(.86, .67), new THREE.MeshStandardMaterial({ map: chartTexture, roughness: 1, side: THREE.DoubleSide })); chartMesh.rotation.x = -Math.PI / 2; chartMesh.position.y = .55; chartGroup.add(chartMesh);
   ghost.userData.excludeFromReflection = true;
@@ -712,7 +717,7 @@ async function init(saved?: Save) {
     const draft = blueprint.progress ?? pendingBlueprint;
     try {
       const snapshot: Save = {
-        version: 3, blocks: blocks.map(b => ({ ...b, cooldown: 0 })), inventory: { ...inventory }, cargo: { ...cargo }, backpack: { ...backpack },
+        version: 4, legacyHull, blocks: blocks.map(b => ({ ...b, cooldown: 0 })), inventory: { ...inventory }, cargo: { ...cargo }, backpack: { ...backpack },
         elapsed: state.elapsed, health: state.health, seed: world.seed, depleted: { ...world.depleted },
         ship: { x: ship.position.x, y: ship.position.y, z: ship.position.z, yaw: state.yaw },
         soul: { x: position.x, y: position.y, z: position.z, yaw, pitch },
