@@ -246,7 +246,7 @@ body.blueprint-open #hud, body.blueprint-open .vignette { visibility: hidden; }
 body.station-open #hud { visibility: hidden; }
 
 .station {
-  width: min(98vw, 100rem);
+  width: min(96vw, 76rem);
   height: min(94dvh, 57rem);
   max-width: none;
   max-height: none;
@@ -260,7 +260,7 @@ body.station-open #hud { visibility: hidden; }
   overflow: hidden;
   font-size: .9375rem;
 }
-.station[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.station[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .station::backdrop {
   background: radial-gradient(ellipse at 52% 28%, #17336688, #050c1ae8);
   backdrop-filter: blur(10px);
@@ -268,21 +268,21 @@ body.station-open #hud { visibility: hidden; }
 .station-heading {
   display: flex;
   align-items: center;
-  gap: clamp(.65rem, 1.5vw, 1.2rem);
+  position: relative;
+  justify-content: center;
   min-width: 0;
   padding: .7rem clamp(.8rem, 1.8vw, 1.6rem);
   border-bottom: 1px solid var(--ui-border-light);
   background: linear-gradient(165deg, #1c2a3d, #0d1627 64%);
   box-shadow: inset 0 2px 0 #819db12c, 0 4px 10px #0309117a;
 }
+.station-brand { display: flex; align-items: center; gap: .55rem; }
+#stationIcon { display: grid; place-items: center; }
+.station-icon { --icon-size: 2.8rem; }
+.station-heading .close-button { position: absolute; right: clamp(.6rem, 1.5vw, 1.15rem); }
 .station-heading h1 {
   margin: 0;
   font: 700 clamp(1.45rem, 2.2vw, 2.35rem)/1.04 Georgia, serif;
-}
-.station-heading p {
-  margin: .37rem 0 0;
-  color: var(--ui-muted);
-  font-size: .875rem;
 }
 .naval-crest {
   display: grid;
@@ -307,20 +307,9 @@ body.station-open #hud { visibility: hidden; }
   background: radial-gradient(ellipse at 50% 0%, #483527, #121925 75%);
   box-shadow: inset 0 0 14px #fcb24b57;
 }
-.station-rail {
-  flex: 1;
-  align-self: end;
-  height: .8rem;
-  min-width: 0;
-  margin: 0 .4rem .16rem;
-  background: linear-gradient(90deg, #ffbd58, #eb8436) .85rem 56% / 2.55rem 3px no-repeat,
-    linear-gradient(90deg, #a77740, #3b5774 29%, #7895b1 44%, #25384f 70%, transparent) center / 100% 2px no-repeat,
-    linear-gradient(180deg, #1d2e44, #0b1322) center / 100% 7px no-repeat;
-  clip-path: polygon(0 0, 54% 0, 57% 18%, 100% 18%, 100% 80%, 3% 80%);
-}
 .station-content {
   display: grid;
-  grid-template-columns: minmax(12rem, .76fr) minmax(0, 2.65fr) minmax(19rem, 1.37fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(17rem, 1fr);
   min-height: 0;
   gap: clamp(.45rem, .8vw, .8rem);
   padding: clamp(.45rem, .75vw, .75rem);
@@ -335,24 +324,8 @@ body.station-open #hud { visibility: hidden; }
   overflow: auto;
 }
 .station-sidebar { padding: .54rem; }
-.recipe-tabs { display: grid; gap: .25rem; margin-bottom: .7rem; }
-.recipe-tabs button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .35rem;
-  min-height: 2.5rem;
-  border: 1px solid transparent;
-  padding: .22rem .42rem;
-  border-radius: 6px;
-  color: #d4deed;
-  background: transparent;
-  text-align: left;
-  font-size: .875rem;
-}
-.recipe-tabs button:hover { background: var(--ui-control); }
-.category-icon { --icon-size: 1.65rem; }
-.recipe-tabs small, .recipe-group h3 small {
+.station:not(.cargo-view) .station-sidebar { display: none; }
+.recipe-group h3 small {
   border: 1px solid #60789538;
   border-radius: 4px;
   padding: .02rem .3rem;
@@ -362,7 +335,7 @@ body.station-open #hud { visibility: hidden; }
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.recipe-tabs button[aria-pressed="true"], .recipe-tile[aria-pressed="true"], .size-controls button[aria-pressed="true"],
+.recipe-tile[aria-pressed="true"], .size-controls button[aria-pressed="true"],
 .inventory-cell.occupied:hover, .slot.selected, .graphics-quality[aria-pressed="true"] {
   border-color: var(--ui-gold);
   color: var(--ui-gold-bright);
@@ -513,7 +486,7 @@ body.station-open #hud { visibility: hidden; }
 }
 .recipe-tile[aria-pressed="true"]::before { border-color: var(--ui-gold-bright); }
 .recipe-tile-icon { --icon-size: 3.3rem; }
-.recipe-tile-icon, .detail-preview-icon, .category-icon, .group-icon, .detail-title-icon, .station .resource-icon {
+.recipe-tile-icon, .detail-preview-icon, .group-icon, .detail-title-icon, .station .resource-icon {
   filter: drop-shadow(0 3px 4px #030812bd);
 }
 .catalog-empty { margin: .4rem; padding: .8rem; color: var(--ui-muted); }
@@ -611,19 +584,10 @@ body.station-open #hud { visibility: hidden; }
 .ingredient-row small { color: var(--ui-muted); font-size: .75rem; text-align: right; }
 .ingredient-row.missing small { color: #ffac99; }
 .recipe-actions { display: flex; flex-wrap: wrap; gap: .42rem; margin-top: .75rem; }
+.station-feedback { flex: 0 0 100%; grid-column: 1 / -1; margin: 0; color: var(--ui-gold-bright); font-size: .875rem; }
+.station-feedback:empty { display: none; }
 .recipe-actions .craft-btn { flex: 1; min-height: 2.5rem; }
 .station [hidden] { display: none !important; }
-.station-footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .45rem .75rem;
-  padding: .5rem clamp(.65rem, 1vw, 1rem);
-  border-top: 1px solid var(--ui-border);
-  background: linear-gradient(#152134, #0d1728);
-}
-.station-footer p { margin: 0; color: var(--ui-muted); font-size: .875rem; }
-#stationFeedback { flex: 1; color: var(--ui-gold-bright); font-size: .875rem; text-align: right; }
 .inventory-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .55rem; }
 .inventory-item { display: flex; align-items: center; gap: .5rem; padding: .55rem; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-control); }
 .inventory-item > span:not(.item-icon) { flex: 1; font-size: .875rem; line-height: 1.4; }
@@ -660,35 +624,6 @@ body.station-open #hud { visibility: hidden; }
 .blueprint-heading > div { padding: .45rem .75rem; border-left: 2px solid var(--ui-gold); background: linear-gradient(90deg, #0c1729e8, #0c172900); }
 .blueprint[data-tool="copy"] [data-blueprint="copy"], .blueprint[data-tool="paste"] [data-blueprint="paste"] { border-color: var(--ui-gold); background: var(--ui-selected); }
 
-@media (max-width: 1030px) {
-  .station-content, .station.cargo-view .station-content { grid-template-columns: minmax(0, 1.45fr) minmax(17rem, 1fr); overflow: auto; align-content: start; }
-  .station-sidebar { display: contents; }
-  .recipe-tabs { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: .25rem; margin: 0; }
-  .recipe-tabs button { border-color: var(--ui-border); gap: .22rem; min-height: 2.3rem; }
-  .station-storage { grid-column: 1 / -1; order: 3; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .station-content > .station-main, .station-content > .recipe-detail { overflow: visible; }
-  .station.cargo-view .station-main { grid-column: 1 / -1; }
-  .catalog-heading { position: static; background: none; }
-}
-@media (max-width: 720px) {
-  .station { width: calc(100vw - .55rem); height: calc(100dvh - .55rem); border-radius: 10px; }
-  .station-heading { padding: .48rem .58rem; }
-  .station-heading .naval-crest { width: 2.7rem; font-size: 1.6rem; }
-  .station-heading p { font-size: .78rem; }
-  .station-rail { margin-inline: 0; }
-  .station-content, .station.cargo-view .station-content { grid-template-columns: minmax(0, 1fr); }
-  .recipe-tabs button { font-size: .8125rem; }
-  .recipe-tabs .category-icon { --icon-size: 1.25rem; }
-  .recipe-search { width: 100%; }
-  .recipe-grid { grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); }
-  .recipe-tile { min-height: 5.65rem; }
-  .recipe-tile-icon { --icon-size: 2.8rem; }
-  .station-footer { gap: .35rem; }
-  .station-footer p { display: none; }
-  #stationFeedback { flex: 1 0 100%; text-align: left; }
-  #stationFeedback:empty { display: none; }
-}
-
 .station-views, .touch-menu { display: none; }
 
 @media (max-width: 720px), (max-height: 480px) and (max-width: 1000px) {
@@ -706,7 +641,7 @@ body.station-open #hud { visibility: hidden; }
     width: auto;
     height: auto;
     margin: var(--screen-gap);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
   .station-views {
     display: flex;
@@ -737,53 +672,17 @@ body.station-open #hud { visibility: hidden; }
     align-content: stretch;
     overflow: hidden;
   }
-  .station-content > .station-sidebar,
-  .station-content > .station-main,
-  .station-content > .recipe-detail {
-    min-height: 0;
-  }
-  .station-content > .station-main,
-  .station-content > .recipe-detail,
-  .station[data-view="stock"] .station-sidebar {
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .station[data-view="stock"] .station-sidebar { display: block; }
+  .station-content > * { min-height: 0; overscroll-behavior: contain; }
   .station:not([data-view="catalog"]) .station-main,
   .station:not([data-view="recipe"]) .recipe-detail,
-  .station:not([data-view="stock"]) .station-storage,
-  .station:not([data-view="catalog"]) .recipe-tabs,
-  .station[data-view="stock"] .recipe-tabs,
-  .station[data-view="recipe"] .station-sidebar {
-    display: none;
-  }
-  .station[data-view="catalog"] .station-content {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .station.cargo-view[data-view="catalog"] .station-content {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .recipe-tabs {
-    flex-wrap: nowrap;
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    padding: 2px 2px 5px;
-    scrollbar-width: thin;
-  }
-  .recipe-tabs button {
-    flex: none;
-    min-height: 44px;
-    white-space: nowrap;
-    padding-inline: .45rem;
-  }
+  .station:not([data-view="stock"]) .station-sidebar { display: none; }
+  .station-icon { --icon-size: 2.3rem; }
+  .station-heading { padding-block: .45rem; }
   .station-storage {
     grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
     align-items: start;
   }
-  .station-heading, .station-footer { gap: .35rem .55rem; }
-  .station-footer p { display: none; }
-  .station-footer .secondary, .station .close-button, .recipe-actions button,
+  .station .close-button, .recipe-actions button,
   .size-controls button, #transferBtn, .recipe-search input {
     min-height: 44px;
   }
@@ -793,8 +692,6 @@ body.station-open #hud { visibility: hidden; }
   .recipe-preview { height: clamp(7rem, 22dvh, 11rem); }
   .detail-preview-icon { --icon-size: clamp(6rem, 20dvh, 10rem); }
   .recipe-grid { grid-template-columns: repeat(auto-fill, minmax(5.15rem, 1fr)); }
-  #stationFeedback { text-align: left; min-width: 0; }
-  #stationFeedback:empty { display: none; }
   .inventory-list .secondary { min-height: 44px; }
 
   .start-menu, .inventory-panel, .settings-panel {
@@ -869,14 +766,102 @@ body.station-open #hud { visibility: hidden; }
   .touch-menu { top: 8.25rem; right: 35px; }
 }
 @media (max-height: 480px) and (max-width: 1000px) {
-  .station-heading .naval-crest, .station-rail, .station-heading p { display: none; }
-  .station-heading .close-button { margin-left: auto; }
-  .station-footer { padding-block: .25rem; }
   .start-menu .naval-crest { width: 3.25rem; font-size: 1.9rem; margin-bottom: .5rem; }
   .start-menu h1 { margin-bottom: .65rem; }
   .start-menu { padding-block: .75rem; }
   .blueprint-footer { flex-wrap: nowrap; justify-content: space-between; gap: .25rem; width: 100%; }
   .blueprint-views { min-width: 0; }
   .blueprint-slice { flex: none; flex-wrap: nowrap; }
-  #blueprintStatus { position: absolute; bottom: calc(var(--safe-bottom) + 3.8rem); left: 0; width: 100%; }
+}
+
+.blueprint {
+  gap: clamp(.4rem, 1.5vh, .85rem);
+  background: linear-gradient(180deg, #111427dd, transparent 31%, transparent 81%, #111427b0);
+}
+.blueprint h1 {
+  font: clamp(1.7rem, 4vw, 3.4rem)/1 Georgia, serif;
+}
+.blueprint-heading > div {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.blueprint-heading p {
+  width: fit-content;
+  margin-top: .5rem;
+  padding-top: .4rem;
+  border-top: 1px solid #d3a66a8c;
+  font-size: .875rem;
+}
+.blueprint-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+.blueprint-tools, .blueprint-selection, .blueprint-footer, .blueprint-camera-help {
+  background: #141a30ed;
+  border: 1px solid #646d908c;
+  border-radius: 10px;
+  box-shadow: inset 0 1px #b5bfe319, 0 6px 24px #080b2077;
+}
+.blueprint button, .blueprint select {
+  min-height: 2.6rem;
+  padding: .35rem .7rem;
+  border-color: #505c7b;
+  background: linear-gradient(#222a45, #191e34);
+  font-size: .875rem;
+  color-scheme: dark;
+  white-space: nowrap;
+}
+.blueprint kbd { font-size: .8rem; }
+.blueprint-heading [data-blueprint="close"],
+.blueprint button[aria-pressed="true"],
+.blueprint [data-blueprint="size"] {
+  color: #fff1d6;
+  border-color: var(--ui-gold);
+  background: var(--ui-selected);
+}
+.blueprint-material { flex-shrink: 0; }
+.blueprint-selection {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: .65rem;
+  width: min(12.5rem, 18vw);
+  padding: .45rem .65rem;
+}
+.blueprint-piece-icon { --icon-size: 2.65rem; }
+.blueprint-selection strong, #blueprintPieceStock { display: block; }
+.blueprint-selection strong { font-size: .875rem; font-weight: 600; }
+#blueprintPieceStock { margin-top: .2rem; color: var(--ui-muted); font-size: .8rem; }
+.blueprint-footer { max-width: 100%; }
+#blueprintStatus { color: #d6def0; }
+#blueprintStatus.error { color: #ffabb0; }
+.blueprint-camera-help {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem 1rem;
+  padding: .4rem .8rem;
+  font-size: .78rem;
+}
+@media (max-width: 800px), (max-height: 640px) {
+  .blueprint-selection, .blueprint-camera-help { display: none; }
+}
+@media (max-width: 720px), (max-height: 480px) and (max-width: 1000px) {
+  .blueprint-toolbar, .blueprint-tools { flex-wrap: nowrap; }
+  .blueprint-toolbar {
+    overflow-x: auto;
+    padding: 3px 3px 6px;
+    pointer-events: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+  .blueprint-tools { flex: none; max-width: none; overflow: visible; }
+  .blueprint button, .blueprint select { min-height: 44px; }
+  .blueprint-footer { flex-wrap: wrap; justify-content: center; }
+  .blueprint-views { max-width: 100%; }
 }

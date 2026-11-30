@@ -96,7 +96,6 @@ async function init(saved?: Save) {
   const compactStation = matchMedia('(max-width: 720px), (max-height: 480px) and (max-width: 1000px)');
   const stationViews = $('stationViews');
   const recipeSearch = $<HTMLInputElement>('recipeSearch');
-  let recipeCategory = 'all';
   let selectedRecipe: Recipe | undefined;
   let craftSize: BlockSize = 1;
   const settingsPanel = $<HTMLDialogElement>('settingsPanel');
@@ -378,11 +377,11 @@ async function init(saved?: Save) {
     ghost.visible = false;
     document.exitPointerLock?.();
     document.body.classList.add('station-open');
-    recipeCategory = 'all';
     selectedRecipe = block.type === 'workbench' ? RECIPES.find(recipe => recipe.id === 'wood') : undefined;
     craftSize = 1;
     recipeSearch.value = '';
     $('stationFeedback').textContent = '';
+    $('cargoFeedback').textContent = '';
     renderStation();
     selectStationView('catalog');
     stationPanel.showModal();
@@ -624,37 +623,17 @@ async function init(saved?: Save) {
     }
     audio.play('place');
     $('stationFeedback').textContent = `Готово · ${recipe.title}`;
-    updateStationResources();
     renderRecipeDetails();
     updateHotbar();
     void saveWorld(true);
   }
   function renderRecipeCatalog(recipes: Recipe[]) {
-    const tabs = $('recipeTabs');
     const query = recipeSearch.value.trim().toLocaleLowerCase('ru');
-    const groups = RECIPE_GROUPS.filter(group => group.id !== 'all' && recipes.some(recipe => recipe.group === group.id));
-    const filtered = recipes.filter(recipe => (recipeCategory === 'all' || recipeCategory === recipe.group) &&
-      `${recipe.title} ${recipe.description}`.toLocaleLowerCase('ru').includes(query));
+    const groups = RECIPE_GROUPS.filter(group => recipes.some(recipe => recipe.group === group.id));
+    const filtered = recipes.filter(recipe => `${recipe.title} ${recipe.description}`.toLocaleLowerCase('ru').includes(query));
     if (!selectedRecipe || !filtered.includes(selectedRecipe)) {
       selectedRecipe = filtered[0];
       craftSize = 1;
-    }
-
-    tabs.replaceChildren();
-    for (const group of [RECIPE_GROUPS[0], ...groups]) {
-      const tab = document.createElement('button');
-      tab.type = 'button';
-      tab.dataset.category = group.id;
-      tab.setAttribute('aria-pressed', String(recipeCategory === group.id));
-      const count = group.id === 'all' ? recipes.length : recipes.filter(recipe => recipe.group === group.id).length;
-      tab.innerHTML = `${icon(group.icon, 'category-icon')}<span>${group.label}</span><small>${count}</small>`;
-      tab.onclick = () => {
-        recipeCategory = group.id;
-        $('stationFeedback').textContent = '';
-        renderRecipeCatalog(recipes);
-        tabs.querySelector<HTMLButtonElement>(`[data-category="${group.id}"]`)?.focus();
-      };
-      tabs.append(tab);
     }
 
     const list = $('recipeList');
@@ -712,14 +691,15 @@ async function init(saved?: Save) {
     stationPanel.classList.toggle('cargo-view', cargoView);
     stationViews.querySelector<HTMLButtonElement>('[data-station-view="catalog"]')!.textContent = cargoView ? 'Блоки' : 'Каталог';
     $('stationTitle').textContent = SPECS[station.type].label;
-    $('stationTag').textContent = cargoView ? 'Хранение на борту' : furnace ? 'Переработка руды' : 'Судостроение · Крафт · Сборка';
+    $('stationIcon').innerHTML = icon(station.type, 'station-icon');
     $('catalogTitle').textContent = cargoView ? 'Готовые блоки' : 'Каталог рецептов';
-    $('stationNote').textContent = 'Мир на паузе';
-    for (const id of ['recipeTabs', 'recipeSearchField', 'recipeDetail']) $(id).hidden = cargoView;
+    for (const id of ['recipeSearchField', 'recipeDetail']) $(id).hidden = cargoView;
+    stationViews.querySelector<HTMLButtonElement>('[data-station-view="stock"]')!.hidden = !cargoView;
+    stationViews.querySelector<HTMLButtonElement>('[data-station-view="recipe"]')!.hidden = cargoView;
     $('recipeList').classList.toggle('hidden', cargoView);
     $('inventoryList').classList.toggle('hidden', !cargoView);
-    updateStationResources();
     if (cargoView) {
+      updateStationResources();
       renderCargoInventory();
       return;
     }
@@ -914,15 +894,11 @@ async function init(saved?: Save) {
   stationViews.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
     button.onclick = () => selectStationView(button.dataset.stationView!);
   });
-  $('stationInventory').onclick = toggleInventory;
   $('touchInventory').onclick = () => { if (state.active) toggleInventory(); };
   $('touchBlueprint').onclick = () => { if (state.active) openBlueprint(); };
-  $('saveBtn').onclick = async () => {
-    $('stationFeedback').textContent = await saveWorld(true) ? 'Мир сохранён' : 'Не удалось сохранить мир';
-  };
   $('transferBtn').onclick = () => {
     const moved = transferResources(backpack, cargo, cargoCapacity());
-    $('stationFeedback').textContent = moved ? 'Рюкзак разгружен в трюм' : 'Трюм полон или рюкзак пуст';
+    $('cargoFeedback').textContent = moved ? 'Рюкзак разгружен в трюм' : 'Трюм полон или рюкзак пуст';
     renderStation();
     updateHUD();
     if (moved) void saveWorld(true);

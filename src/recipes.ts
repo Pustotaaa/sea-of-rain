@@ -2,7 +2,6 @@ import { CONVERSIONS, SPECS, type BlockType, type Resources } from './core.ts';
 import type { ItemIcon } from './item-icons.ts';
 
 export const RECIPE_GROUPS = [
-  { id: 'all', label: 'Все рецепты', icon: 'chart' },
   { id: 'hull', label: 'Корпус и конструкции', icon: 'wood' },
   { id: 'ship', label: 'Корабельные модули', icon: 'helm' },
   { id: 'support', label: 'Оборудование', icon: 'workbench' },
@@ -10,7 +9,7 @@ export const RECIPE_GROUPS = [
   { id: 'smelting', label: 'Плавка', icon: 'furnace' },
 ] as const;
 
-type RecipeGroup = Exclude<typeof RECIPE_GROUPS[number]['id'], 'all'>;
+type RecipeGroup = typeof RECIPE_GROUPS[number]['id'];
 type RecipeDetails = { id: string; title: string; description: string; icon: ItemIcon; group: RecipeGroup };
 export type Recipe = RecipeDetails & (
   { type: BlockType } |

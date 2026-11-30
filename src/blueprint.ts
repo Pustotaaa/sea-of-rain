@@ -5,6 +5,7 @@ import { equipment, hullDetails } from './equipment.ts';
 import { createWeapon, cubeGeo } from './models.ts';
 import { disposeObject } from './world.ts';
 import { GLOW_LAYER } from './palette.ts';
+import { icon } from './item-icons.ts';
 
 const gridColor = 0x607ba7;
 const selectColor = 0xf6cf84;
@@ -53,7 +54,7 @@ export class Blueprint {
 
   constructor(private canvas: HTMLCanvasElement, private finish: () => void, private saveProgress: () => void) {
     this.camera.layers.enable(GLOW_LAYER);
-    this.scene.background = new THREE.Color(0x111d35);
+    this.scene.background = new THREE.Color(0x10162c);
     const key = new THREE.DirectionalLight(0xffeee2, 2.4); key.position.set(7, 11, 8);
     this.scene.add(new THREE.HemisphereLight(0xf0f3ff, 0x728db9, 2), key, this.vessel);
     const grid = new THREE.GridHelper(64, 64, 0x7799c9, 0x3a537a);
@@ -83,6 +84,7 @@ export class Blueprint {
     this.drag = undefined; this.hoverBlock = this.hoverCell = undefined;
     this.cursor.set(2, 2); this.yaw = 0;
     this.view = { theta: .82, phi: 1.04, radius: 23 };
+    this.highlightView('3d');
     this.vessel.rotation.y = 0; this.vessel.position.y = -2.15;
     this.slice = SHIP_MAX_Y;
     this.rise = 0;
@@ -119,6 +121,7 @@ export class Blueprint {
     if (command === 'top') { this.view.theta = this.yaw; this.view.phi = .002; }
     if (command === 'side') { this.view.theta = this.yaw + Math.PI / 2; this.view.phi = Math.PI / 2; }
     if (command === 'bow') { this.view.theta = this.yaw + Math.PI; this.view.phi = Math.PI / 2; }
+    if (['3d', 'top', 'side', 'bow'].includes(command)) this.highlightView(command);
     if (command === 'slice-down') this.setSlice(this.slice - 1);
     if (command === 'slice-up') this.setSlice(this.slice + 1);
     this.refresh();
@@ -171,6 +174,7 @@ export class Blueprint {
     if (!this.drag) return;
     this.view.theta -= (event.clientX - this.drag.x) * .009;
     this.view.phi = THREE.MathUtils.clamp(this.view.phi - (event.clientY - this.drag.y) * .009, .002, Math.PI - .002);
+    this.highlightView('3d');
     this.drag.x = event.clientX; this.drag.y = event.clientY;
   }
 
@@ -221,7 +225,10 @@ export class Blueprint {
     const draft = this.draft!;
     const count = draft.inventory[itemKey(this.type, this.size)] ?? 0;
     this.controls.querySelector('#blueprintCount')!.textContent = `${count} шт. · ${draft.blocks.length} / ${SHIP_LIMIT} блоков`;
-    this.controls.querySelector('[data-blueprint="size"]')!.textContent = `Tab · ${this.size}×${this.size}`;
+    this.controls.querySelector('#blueprintSize')!.textContent = `${this.size}×${this.size}`;
+    this.controls.querySelector('#blueprintPieceIcon')!.innerHTML = icon(this.type, 'blueprint-piece-icon');
+    this.controls.querySelector('#blueprintPieceName')!.textContent = SPECS[this.type].label;
+    this.controls.querySelector('#blueprintPieceStock')!.textContent = `${this.size}×${this.size} · ${count} шт.`;
     this.controls.querySelector('#blueprintSlice')!.textContent = this.slice === SHIP_MAX_Y ? 'Все слои' : `До слоя ${this.slice}`;
     this.controls.querySelector<HTMLButtonElement>('[data-blueprint="undo"]')!.disabled = !draft.canUndo;
     this.controls.querySelector<HTMLButtonElement>('[data-blueprint="redo"]')!.disabled = !draft.canRedo;
@@ -229,6 +236,12 @@ export class Blueprint {
     this.controls.dataset.tool = this.tool;
     this.status.textContent = message ?? (this.tool === 'copy' ? (this.corner ? 'Выбери противоположный угол области' : 'Выбери первый угол области') : this.tool === 'paste' ? 'Нажми на грань, чтобы вставить область' : 'ЛКМ · поставить   Shift+ЛКМ · снять');
     this.status.classList.toggle('error', error);
+  }
+
+  private highlightView(view: string) {
+    this.controls.querySelectorAll<HTMLButtonElement>('.blueprint-views button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.blueprint === view));
+    });
   }
 
   private clearModels() {
